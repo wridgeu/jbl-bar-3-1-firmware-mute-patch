@@ -1,8 +1,9 @@
 [project]
 name = "jbl-bar-3-1-firmware-mute-patch"
-version = "1.1.0"
-description = "Unofficial JBL Bar 3.1 V49 firmware patch for the audio cut-out after silence. Tools to check, build and study the .HUI firmware."
+version = "1.2.0"
+description = "Unofficial JBL Bar 3.1 (V49) and Bar 2.1 (V48) firmware patches for the audio cut-out after silence. Tools to check, build and study the .HUI firmware."
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.11"
 dependencies = []  # patch.py and hui.py use only the standard library
 

@@ -1,11 +1,12 @@
-# Research notes: JBL Bar 3.1 firmware V49
+# Research notes: JBL Bar 3.1 (V49) and Bar 2.1 (V48)
 
-The technical details behind the patch, and what the research found along the way. Start with the [README](README.md),
+The technical details behind the patches, and what the research found along the way. Start with the [README](README.md),
 and read its warnings and disclaimer before flashing anything.
 
-Every address below can be checked against the original firmware with the tools in `tools/` (see
-[Checking these notes yourself](#checking-these-notes-yourself)). Addresses are virtual addresses as the code sees them.
-Offsets are into part 0 unless stated otherwise. "Function `X`" means the function whose entry is at `X`.
+Every address below can be checked against the original firmwares with the tools in `tools/` (see
+[Checking these notes yourself](#checking-these-notes-yourself)). Unless stated otherwise, addresses are virtual
+addresses in Bar 3.1 V49 part 0; see [JBL Bar 2.1 (V48)](#jbl-bar-21-v48) for the matching Bar 2.1 V48 table.
+"Function `X`" means the function whose entry is at `X`.
 
 Two conventions used throughout:
 
@@ -25,6 +26,8 @@ Two conventions used throughout:
 - [Part 2: the DSP flash image](#part-2-the-dsp-flash-image)
 - [Fix B: the DSP silence threshold](#fix-b-the-dsp-silence-threshold)
 - [Fix C: ignore the silence report](#fix-c-ignore-the-silence-report)
+- [Fix D: skip the codec's digital-silence mute](#fix-d-skip-the-codecs-digital-silence-mute)
+- [JBL Bar 2.1 (V48)](#jbl-bar-21-v48)
 - [Verification](#verification)
 - [The updater](#the-updater)
 - [Hardware](#hardware)
@@ -36,7 +39,7 @@ Two conventions used throughout:
 
 ## Container (.HUI)
 
-`firmware/original/JBLBAR3_1.HUI`, unpacked with `tools/hui.py unpack`:
+`firmware/bar-3.1/original/JBLBAR3_1.HUI`, unpacked with `tools/hui.py unpack`:
 
 | Part | Type | Size | Content |
 |---|---|---|---|
@@ -109,11 +112,13 @@ The codec monitor (function `0x8802b5a0`) calls `mute(60, source 8)` in three pl
 
 | Instruction | When |
 |---|---|
-| `0x8802b67c` | codec loses lock: log `codec:unlock,mute on` |
-| `0x8802b90c` | codec reports digital silence: function `0x8802b344` logs `No Digital Signal Input` and clears gp+0x349, then this site runs if flag gp+0x328 is set |
-| `0x8802ba38` | log `Codec detect signal is diffierent` (sic) |
+| `0x8802b67c` | codec loses lock (CS42528 reg `0x26` bit 4 `UNLOCK`, read at `0x8802bb64`): log `codec:unlock,mute on` |
+| `0x8802b90c` | codec reports digital silence (CS42528 reg `0x08` bit 7 `DIGITAL SILENCE`, read at `0x8802bb38`, tested at `0x8802b7cc`): `0x8802b344` counts it in 11-sample windows; with ≥ 7 silent it logs `No Digital Signal Input` and clears gp+0x349, then this site runs if flag gp+0x328 is set, sets gp+0x34f = 1, and calls `mute(60, 8)` |
+| `0x8802ba38` | codec format bits (reg `0x08` bits 6:4) change: log `Codec detect signal is diffierent` (sic) |
 
-Each is `addiu a0, zero, 0x3c`. The same function also calls `mute(0, source 8)` at `0x8802b94c` and `0x8802b978`.
+Each is `addiu a0, zero, 0x3c`. The same function also calls `mute(0, source 8)` at `0x8802b94c` (sample-rate change) and
+`0x8802b978` (unsupported sample rate), and `mute(20, source 13)` at `0x8802b8cc` when sound returns (`gp+0x349 == 1`)
+while `gp+0x34f == 1`.
 
 How `mute(timeout, src)` at `0x88028bb0` works:
 
@@ -127,7 +132,7 @@ Stock timeouts at the `mute()` call sites:
 
 - 0 (until explicit unmute)
 - 1 (source 13, `0x880290c0` and `0x8802910c`)
-- 20 (source 13, `0x8802b8cc`: when the signal returns after digital silence, while the first mute is still running)
+- 20 (source 13, `0x8802b8cc`: when the signal returns after digital silence, triggered by `gp+0x34f == 1` — even after the first mute has finished, which swallows short sounds after ~0.5 s of silence; skipped by [Fix D](#fix-d-skip-the-codecs-digital-silence-mute))
 - 35 to 100 (source 4)
 - 50, 250, 300, 1000
 
@@ -182,17 +187,22 @@ Limits:
 
 ## The patch (fix A)
 
-`tools/patch.py` sets the three immediates to `TICKS` (10, or the value given on the command line).
+`tools/patch.py` sets the three immediates to `TICKS` (10, or the value given on the command line). When
+[Fix D](#fix-d-skip-the-codecs-digital-silence-mute) is enabled, `0x8802b90c` is unreachable, so only the two active
+sites (`0x8802b67c` and `0x8802ba38`) are changed.
 
 The change alters both 16-bit sums of part 0, so the script rewrites a few characters of the debug text
-`codec:unlock,mute on`, picked so that both sums come out unchanged. Replacements are printable characters without `%`
-or `\`:
+`codec:unlock,mute on` (`0x8805186c`), picked so that both sums come out unchanged. Replacements are printable
+characters without `%` or `\`:
 
 1. First it tries 2 letters at even and 2 at odd offsets (meet in the middle). This finds the 10-tick solution.
-2. Otherwise it tracks every reachable pair of sum changes over all 20 characters, with the fewest rewrites per pair.
+2. Otherwise it runs a bounded DP over all 20 characters, with the fewest rewrites per reachable pair of sum changes.
+3. For the 7 tick values under fix C + D (`1, 16, 17, 32, 33, 48, 49`) where `codec:unlock,mute on` alone cannot reach
+   the required deltas, it tweaks one byte of `codec:un sample,mute` (`0x880518a8`, also a single-reference debug printf
+   format at `0x8802b990`, with no other code or data references in part 0 or the code modules) and solves the rest in
+   `codec:unlock,mute on`.
 
-Every value from 1 to 63 builds, with and without fix C. Above 63 there is no solution: the needed sum changes cannot
-be reached with printable characters, so `patch.py` refuses those values.
+Every value from 1 to 63 builds, with any combination of fixes C and D. Above 63 `patch.py` refuses the value.
 
 - **Outer sum:** unchanged, so the part 0 header stays byte-identical.
 - **Inner sum:** unchanged, so both stored copies stay correct.
@@ -234,8 +244,12 @@ DSP boots from that flash by itself; the main program never sends it code.
 
 1. During PCM playback, after `PCM_AUTODETECT_SILENCE_THRESHOLD` samples of digital silence, the DSP sends autodetect code
    `0x0020`, "Silent Input Data (Out of Application Sync)" (Cirrus guide, Table 7-1). V49 sets the threshold to 48,000.
-   The UM6 guide counts left + right samples (its default 0x17700 = 96,000 "allows for 1sec" at 48 kHz), which makes
-   48,000 half a second; the older AN123 calls 48,000 "1 Second at 48 KHz". So it is 0.5 or 1 s.
+   As noted in [issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1), Cirrus patent
+   **US 6,205,223** (*Input data format autodetection systems and methods*) defines 48,000 word-pairs as ~1 s of silence
+   to re-run autodetect after a CD track gap (mainly for DTS-CD/LD elementary streams, which lack an IEC 61937 preamble);
+   compressed IEC 61937 streams (Dolby/DTS) are detected during PCM playback by a parallel sync search without needing
+   silence. Newer chips (CS4953x4/CS4970x4, DS810UM6) count **left + right** samples individually and raised their default
+   to `0x17700` (96,000 = 1 s at 48 kHz), so JBL's carried-over 48,000 is effectively **0.5 s**.
 2. The autodetect handler (function `0x88027410`) sends code `0x00` to `NO DATA IN` at `0x8802749c` on purpose
    (`beqz` at `0x8802748c`); codes without a case of their own end up there too: `0x20` through the `bne` at
    `0x880275a4` (fix C), `0x40` through the one at `0x88027578`.
@@ -282,7 +296,12 @@ Every Cirrus DSP image that could be checked ships 48,000:
 | JBL Bar 2.1 | V48 | `0xbb80` × 8, at the same offsets |
 | JBL Bar 5.1 | 17.07 (`unify.bin`) | `0xbb80` × 2 |
 
-So no shipped product shows that a large value works. Untested on hardware.
+So no shipped product shows that a large value works, and large thresholds have not been run on a Bar 3.1 yet. However,
+on the sister **JBL Bar 2.1 (V48)** (which uses the exact same DSP image layout and 8 offsets),
+[issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1) tested both **10 s** (`960000`) and
+**10 min** (`57600000`) together with [Fix D](#fix-d-skip-the-codecs-digital-silence-mute): audio played normally,
+PCM ↔ Dolby switching worked without silence resets, there were no pops, and volume/EQ were kept. A 10-minute threshold
+(`57600000` at 48 kHz L+R) also matches the bar's own ~10-minute auto-standby timer.
 
 **What else depends on the silence report** (main program, RTOS and app module searched):
 
@@ -355,33 +374,138 @@ starts a set-up.
   stick. The changed branch only matters when the DSP sends one of these codes.
 
 `patch.py` checks the stock word at `0x880275a4` on every build and refuses to run if it differs. The checksums
-are kept as for fix A, for both changes together in one pass. With 60 ticks the text becomes `ea}sc:unlock,mute on`
+are kept as for fix A, for all part 0 changes together in one pass. With 60 ticks the text becomes `ea}sc:unlock,mute on`
 (9 bytes of the file change); with 10 ticks, `}ode}:un}o}k~mute on` (11 bytes); with 20 ticks (the prebuilt
 `fix-A+C`), `so}e{:unlock~mute on` (10 bytes).
 
+## Fix D: skip the codec's digital-silence mute
+
+Discovered by [@mikeyd12377](https://github.com/mikeyd12377) on the Bar 2.1 V48
+([issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)) and verified directly in the Bar 3.1
+V49 disassembly: **digital silence alone (plain zeros while the input is still locked) triggers a second mute pair in
+the codec monitor**, independent of the DSP.
+
+**The chain fix D removes:**
+
+1. `0x8802b6cc` calls `0x8802b22c` → `0x8802bb38`, which reads **CS42528 reg `0x08`** (RCVR Status). Bit 7 (`0x80`) is
+   `DIGITAL SILENCE`, set by the codec after 1548 consecutive zero samples (~32 ms at 48 kHz) while the receiver is still
+   locked.
+2. `0x8802b7cc` tests bit 7 and passes silence/sound samples to `0x8802b344` (`jal` at `0x8802b808`), which counts them
+   in windows of 11 (`sltiu v0, v0, 0xb` at `0x8802b354`). With 7 or more silent samples (~0.5 s), it logs
+   `No Digital Signal Input` and clears `gp+0x349 = 0`.
+3. For all five digital inputs (inputs `5`, `2`, `6`, `7`, `8` checked at `0x8802b818`–`0x8802b86c`), `0x8802b874` sees
+   `gp+0x349 == 0`, branches to `0x8802b8dc`, checks DSP idle (`0x8802830c`), `gp+0x34f == 0`, and `gp+0x328 != 0`:
+   - `0x8802b904`: `beqz v0, 0x8802b884` (`0x1040ffdf`), delay slot `addiu v0, zero, 1` (`0x8802b908`).
+   - Falls through to `0x8802b90c`: sets `gp+0x34f = 1` (`0x8802b910`) and calls `mute(60, 8)` (`0x8802b914` → `0x8802b8cc`).
+4. When sound returns (`gp+0x349 == 1`), `0x8802b884`–`0x8802b8cc` sees `gp+0x34f == 1`, clears it, and fires a **second**
+   mute: **`mute(20, 13)`** (0.2 s). Fix A never changed that 20-tick mute, so short UI sounds/beeps after ~0.5 s of
+   digital silence are still cut off even with fix A + C.
+
+**The change (`--skip-silence-mute`):** make the `beqz` at `0x8802b904` unconditional:
+
+| Address | Stock | Fix D |
+|---|---|---|
+| `0x8802b904` | `beqz v0, 0x8802b884` (`0x1040ffdf`) | `b 0x8802b884` (`0x1000ffdf`) |
+
+**Why it is safe (verified in Bar 3.1 V49 disassembly):**
+
+- **Delay slot:** `0x8802b908` (`addiu v0, zero, 1`) still executes on the taken branch; the target `0x8802b884` loads
+  `s0` from `gp+0x349` and immediately overwrites `v0` with `1` at `0x8802b888`.
+- **Exhaustive `gp+0x34f` scan:** across all of part 0, the RTOS (`0x8001cc00`), and the app module (`0x80093000`),
+  `gp+0x34f` is referenced in only five instructions — all inside the codec monitor: `0x8802b8b4` / `0x8802b8c8` (the
+  20-tick return mute), `0x8802b8ec` / `0x8802b910` (the 60-tick digital-silence mute), and `0x8802ba9c` (cleared on
+  `codec:lock`). Nothing else in the firmware reads or writes it.
+- **Auto standby and real signal-loss mutes are preserved:** auto standby (`0x8802a36c` → `0x8802baa8`) reads
+  `gp+0x343` (unlock / digital-silence bit) and `gp+0x346` (unlock bit on input 5), both of which — along with
+  `gp+0x349` — are updated before `0x8802b904`. CS42528 `UNLOCK` (reg `0x26` bit 4) still triggers `0x8802b67c`, and
+  format changes (reg `0x08` bits 6:4) still trigger `0x8802ba38`. Because the receiver stays locked during digital
+  silence, skipping this mute causes no pops.
+- **Hardware status:** verified on a Bar 2.1 V48 in
+  [issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1) (with fix B and with fix A + B: menu
+  beeps no longer cut off, no pops, PCM ↔ Dolby works); not yet tested on a Bar 3.1 unit.
+
+`patch.py` checks the stock word at `0x8802b904` on every build. Because `0x8802b90c` is unreachable with fix D enabled,
+`patch.py` leaves `0x8802b90c` at stock and applies fix A only to `0x8802b67c` and `0x8802ba38`. Fix D alone (`60
+--skip-silence-mute`) changes 6 bytes of the file (`}o~ec:unlook,mute on`).
+
+## JBL Bar 2.1 (V48)
+
+Ported by [@mikeyd12377](https://github.com/mikeyd12377)
+([issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)), independently disassembled and
+verified in this repository against `firmware/bar-2.1/original/JBLBAR2_1.HUI` (SHA-256 `82b38af5…f670`).
+
+**Container (`JBLBAR2_1.HUI`, model `2.1` at `0x20`, 5 parts — no SiI9777 HDMI switch part):**
+
+| Part | Type | Size | Content |
+|---|---|---|---|
+| 0 | 0 | `0x11a000` | main program for Sunplus SPHE8202 (MIPS32 LE), scrambled; includes the updater |
+| 1 | 1 | `0x127400` | Bluetooth module OTA image |
+| 2 | 3 | `0x26a0c` | Cirrus DSP SPI flash image (same `0xaa4b73e1` config database and identical 8 `81000008` offsets) |
+| 3, 4 | 5, 6 | `0x2000` | two small 8051 programs (wireless subwoofer link) |
+
+**Part 0 header & code modules:**
+
+- Build date `0xe3e9` (2018-08-15), image length `0x119f80`, outer checksum `0xf29d705f` at `+0x10`.
+- Inner checksum length at `+0xc4` is `0x119deb` (**odd**; the last byte is not summed per the Sunplus STK rule);
+  inner checksum `0x6a752ba5` matches at both `+0xa0` and `+0xc0`.
+- Resident RTOS DEFLATE module at part 0 offset `0xe2987` (`0x3b030` bytes, loads at `0x8001cc00`); app & updater
+  DEFLATE module at `0x10eb16` (`0x141f0` bytes, loads at `0x80093000`, unaligned right after the preceding trailer).
+
+**Address comparison (Bar 3.1 V49 vs. Bar 2.1 V48):**
+
+Every patched instruction word (`0x2404003c`, `0x1602ffbd` → `0x1602ffa2`, `0x1040ffdf` → `0x1000ffdf`) is
+bit-for-bit identical between the two models; only virtual addresses shift:
+
+| Site / Symbol | Bar 3.1 V49 | Bar 2.1 V48 |
+|---|---|---|
+| `mute()` | `0x88028bb0` | `0x8802854c` |
+| Fix A #1: codec unlock `mute(60, 8)` | `0x8802b67c` | `0x8802ad0c` |
+| Fix A #2: digital silence `mute(60, 8)` | `0x8802b90c` | `0x8802af28` |
+| Fix A #3: format change `mute(60, 8)` | `0x8802ba38` | `0x8802b054` |
+| Fix B: 8 × `81000008` in part 2 | same 8 offsets | `0x10148..0x123f8` |
+| Fix C: `bne s0, v0, NO_DATA_IN` → epilogue | `0x880275a4` (`→ 0x88027430`) | `0x88026f04` (`→ 0x88026d90`) |
+| Fix D: `beqz v0, return_check` → `b` | `0x8802b904` (`→ 0x8802b884`) | `0x8802af20` (`→ 0x8802aea0`) |
+| Digital-silence mute flag | `gp+0x34f` | `gp+0x357` |
+| `LOG` (`codec:unlock,mute on`, 1 printf ref) | `0x8805186c` (ref `0x8802b694`) | `0x8805b3f0` (ref `0x8802ad24`) |
+| `LOG_EXTRA` (`codec:un sample,mute`, 1 printf ref) | `0x880518a8` (ref `0x8802b990`) | `0x8805b42c` (ref `0x8802afac`) |
+
+**Independently verified on Bar 2.1 V48:**
+
+- Exhaustive scan of part 0 + large code modules confirms `gp+0x357` is referenced in only five instructions
+  (`0x8802aed0`, `0x8802aee4`, `0x8802af08`, `0x8802af2c`, `0x8802b0b8` — identical role to `gp+0x34f` on Bar 3.1).
+- Zero jumps or branches anywhere in part 0 target the dead Fix D block `0x8802af24`–`0x8802af34`.
+- Delay slots at `0x8802ad0c` (taken target `0x8802ace0`), `0x8802b054` (taken target `0x8802ad78`), and `0x8802af24`
+  (overwritten at `0x8802aea4`) are safe on every path.
+- `tools/patch.py` auto-detects Bar 2.1 V48 from its SHA-256 (or enforces it with `--model bar21`), and
+  `tools/mips.py --model bar21` inspects every address above directly.
+
 ## Verification
 
-For fixes A and C, on the files in this repository:
+For fixes A, B, C and D, on the files in this repository:
 
 **Files:**
 
-- The ZIP is byte-identical to JBL's download (SHA-256 `a0b98984…3e96dd`). Its `.HUI` is identical to
-  `firmware/original/JBLBAR3_1.HUI`.
-- Changed bytes: part 0's table checksum, the three immediates and the log text, and for `fix-A+C` also the branch at
-  `0x880275a4`. Nothing else changed: not the header, not
-  the DEFLATE modules (so their CRC32s still match), not parts 1 to 5. The file checksum at 0x14 stays the same because
-  the part checksum absorbs the change.
-- `tools/selftest.py` rebuilds the five builds listed in the README's [Choosing the fixes](README.md#choosing-the-fixes)
-  and the stock build against known hashes, and checks that bad input is refused. Each check was shown to fail when the
-  code it covers is deliberately broken (23 such changes, all caught).
+- Both official ZIPs are byte-identical to JBL's downloads (`a0b98984…3e96dd` for Bar 3.1 V49; `336a21c5…e2221e` for
+  Bar 2.1 V48), and the extracted `.HUI` files match `firmware/bar-3.1/original/JBLBAR3_1.HUI` and
+  `firmware/bar-2.1/original/JBLBAR2_1.HUI`.
+- Changed bytes: part 0's table checksum, the patched immediates/branches and debug log text, plus (with fix B) the 8
+  big-endian threshold words and part 2's table checksum. Nothing else changes: not the part 0 header, not the DEFLATE
+  modules (all CRC32s still match), and not the other parts. The file checksum at `0x14` stays the same because the
+  part checksums absorb the changes.
+- `tools/selftest.py` rebuilds the published and test builds for both Bar 3.1 V49 and Bar 2.1 V48 against known hashes,
+  verifies every entry in `SHA256SUMS` (hash and `hui.check`), checks unit helpers (`sum16` odd-length handling,
+  `unscramble`, truncated headers), and checks that bad input and model mismatches are refused.
 
 **Safety of the code change:**
 
-- **Delay slots:** two of the patched instructions (`0x8802b67c`, `0x8802ba38`) sit in branch delay slots, so they also
+- **Delay slots:** two of the fix A instructions (`0x8802b67c`, `0x8802ba38`) sit in branch delay slots, so they also
   run when the branch is taken. On those taken paths `a0` is not used: the next callees (`0x8802b4c4`, `0x88023b18`)
-  ignore it. The third (`0x8802b90c`) is on the straight path that goes on to call `mute()`.
-- **The rewritten log text** has one reference: it is loaded at `0x8802b694` and passed as the printf format at
-  `0x8802b698`. No `lui`/`addiu` pair in part 0's code points into it, and the new text contains no `%`.
+  ignore it. The third (`0x8802b90c`) is on the straight path that goes on to call `mute()`. For fix D (`0x8802b904`),
+  its delay slot `addiu v0, zero, 1` is immediately overwritten by `0x8802b888` at the branch target.
+- **The rewritten log text** (`0x8805186c`) has one reference: loaded at `0x8802b694` and passed as the printf format at
+  `0x8802b698`. The fallback string (`0x880518a8`, used only on 7 edge-case tick values under C + D) likewise has one
+  reference (`0x8802b990`, printf at `0x8802b98c`). Neither has any other code or data reference in part 0 or the code
+  modules, and replacements never contain `%` or `\`.
 - **No side effects on other mutes:** `mute()` only extends the counter for source 8, so the shorter value cannot cut short
   a longer mute from another source.
 
@@ -433,9 +557,12 @@ From the datasheets:
 - **CS42528** ([DS586F2](https://statics.cirrus.com/pubs/proDatasheet/CS42528_F2.pdf)):
   - It specifies no lock time. Non-audio data "originating from AC-3 or MPEG encoders" passes through like PCM: "It is up
     to the user to mute the outputs as required" (§9.3.1).
-  - It has its own silence detection: a "Digital Silence" flag after 1548 consecutive zeros (§6.9.1), and an automatic
-    mute of its own DAC outputs after 8192 samples of static 0 or −1 (AMUTE, §6.11.3). Whether the bar uses those DACs
-    or the flag for muting was not traced; either way, keep-alive signals have to be noise, not digital zeros.
+  - `x_Cs42528_Init` (`0x8802bce8`, register/value tables at `0x88051938` / `0x88051944`) writes reg `0x0d = 0x10`
+    (`AMUTE = 0`, disabling the codec's own DAC auto-mute) and reg `0x27 = 0x10` (unmasking only `UNLOCK`).
+  - The codec monitor polls reg `0x26` bit 4 (`UNLOCK`, via `0x8802bb64`) for genuine signal loss and reg `0x08` bit 7
+    (`DIGITAL SILENCE`, after 1548 consecutive zeros, §6.9.1, via `0x8802bb38` and `0x8802b7cc`) for digital silence;
+    the latter drives the mute pair skipped by [Fix D](#fix-d-skip-the-codecs-digital-silence-mute). Either way,
+    keep-alive signals have to be noise, not digital zeros.
 - **Cirrus DSP guide:** "In the event of an input stream change affecting the clocks, Cirrus Logic recommends holding the
   [...] DSP in Reset until the clocks are stable" (§6.1.2.1).
 - **What that means for 10 ticks:** a Dolby frame lasts 32 ms at 48 kHz, so 0.1 s is short for PCM ↔ Dolby/DTS switches.
@@ -471,15 +598,15 @@ What the source does matters as much as the bar:
 
 ## Firmware of other JBL models
 
-None of it can be used on the Bar 3.1, and none of it may be flashed on it.
+Never cross-flash firmware between models.
 
+- **Bar 2.1 (V48, 2018 original):** supported in `firmware/bar-2.1/` and `tools/patch.py`; see
+  [JBL Bar 2.1 (V48)](#jbl-bar-21-v48). Do not use on Bar 2.1 Deep Bass (Mk2).
 - **Bar 9.1:** the update 22.01.31.80 lists "Sometimes there was a 0.5sec audio drop during ARC streaming with PCM format,
   now improved!" ([release notes](https://support.jbl.com/howto/bar-9-1-software-update-release-notes-us/000016600.html);
   download link in [this PDF](https://www.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwce241e44/pdfs/Firmware%20Update%20JBL%20Bar%209.1%20TWS%20version%2022.01.31.80.pdf)).
   The Bar 9.1 runs Linux on a MediaTek 8531 (firmware `JBL_BAR_9_1.bin`, UBI images); 21.13.11.80, from before the fix,
   was looked at. Nothing carries over to the Sunplus/Cirrus platform.
-- **Bar 2.1 (V48):** same container, scramble and checksum rules, and the same DSP configuration layout and threshold.
-  Different hardware. Used only for comparison.
 - **Bar 5.1 (17.07):** a different update format (`unify.bin`), same Cirrus DSP family and threshold.
 - **Bar Studio and others:** different hardware and firmware.
 
@@ -494,39 +621,47 @@ Claims that rest on a single source or on reading the code, not on a test:
 - Which inputs auto standby watches, the hard mute on HDMI inputs, and the "DSP dead" watchdog: read from the code, not
   traced in every detail.
 - Where the debug text is printed (the printf at `0x800a69a0` was not followed).
-- Fix B with a non-zero threshold: never run on a soundbar. Fix C: tested on one unit, together with fix A at 10 and 20
-  ticks.
+- Fix B with a non-zero threshold and Fix D: tested on a Bar 2.1 V48 in
+  [issue #1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1), not yet run on a Bar 3.1 unit. Fix C:
+  tested on one Bar 3.1 unit, together with fix A at 10 and 20 ticks.
 - Fix C: the stream-change handler's cache path after a silence report that the bar ignored (the test matches it), and
   whether the DSP keeps its configuration through the Silent Input Data state (not checked on the device yet).
 
 ## Checking these notes yourself
 
 ```sh
-uv run tools/selftest.py                                      # builds and refusals, a few seconds
-uv run tools/hui.py check firmware/original/JBLBAR3_1.HUI     # container checksums
-uv run tools/mips.py find "codec:unlock,mute on"              # the log text and its only reference
-uv run tools/mips.py dis 0x8802b678 3                         # a patch site (in the original)
-uv run tools/mips.py dis 0x880076d8 10                        # timer init
-uv run tools/mips.py dis 0x88006904 6                         # interrupt dispatch (timer0 = bit 0x1000)
-uv run tools/mips.py dis 0x88006ad0 3                         # loads the OS tick 0x800277fc
-uv run tools/mips.py dis 0x800277fc 12                        # OS tick -> soft-timer service
-uv run tools/mips.py dis 0x80028bb0 30                        # soft-timer service
-uv run tools/mips.py dis 0x80095198 40                        # registrations: periods 1, 5, 50
-uv run tools/mips.py dis 0x800950f4 8                         # calls the mute countdown 0x88028b58
-uv run tools/mips.py dis 0x88028b40 30                        # mute counter setter and countdown
-uv run tools/mips.py dis 0x8802748c 1                         # autodetect: code 0 -> NO DATA IN
-uv run tools/mips.py dis 0x88027564 4                         # autodetect: 0x16..0x20 -> 0x880275a4
-uv run tools/mips.py dis 0x880275a4 3                         # autodetect: 0x17..0x20 -> NO DATA IN (fix C changes it)
-uv run tools/mips.py dis 0x88027430 4                         # autodetect: the handler's return (fix C target)
-uv run tools/mips.py dis 0x88029488 34                        # DSP state 2: input set-up, resets stream type and cache
-uv run tools/mips.py dis 0x800a2e50 5                         # updater: erase of the DSP flash
-uv run tools/mips.py modules                                  # DEFLATE modules whose CRC32 matches
+uv run tools/selftest.py                                            # builds, SHA256SUMS and refusals
+uv run tools/hui.py check firmware/bar-3.1/original/JBLBAR3_1.HUI   # Bar 3.1 container checksums
+uv run tools/hui.py check firmware/bar-2.1/original/JBLBAR2_1.HUI   # Bar 2.1 container checksums
+uv run tools/mips.py find "codec:unlock,mute on"                    # the log text and its only reference
+uv run tools/mips.py dis 0x8802b678 3                               # a patch site (in the original)
+uv run tools/mips.py dis 0x880076d8 10                              # timer init
+uv run tools/mips.py dis 0x88006904 6                               # interrupt dispatch (timer0 = bit 0x1000)
+uv run tools/mips.py dis 0x88006ad0 3                               # loads the OS tick 0x800277fc
+uv run tools/mips.py dis 0x800277fc 12                              # OS tick -> soft-timer service
+uv run tools/mips.py dis 0x80028bb0 30                              # soft-timer service
+uv run tools/mips.py dis 0x80095198 40                              # registrations: periods 1, 5, 50
+uv run tools/mips.py dis 0x800950f4 8                               # calls the mute countdown 0x88028b58
+uv run tools/mips.py dis 0x88028b40 30                              # mute counter setter and countdown
+uv run tools/mips.py dis 0x8802748c 1                               # autodetect: code 0 -> NO DATA IN
+uv run tools/mips.py dis 0x88027564 4                               # autodetect: 0x16..0x20 -> 0x880275a4
+uv run tools/mips.py dis 0x880275a4 3                               # autodetect: 0x17..0x20 -> NO DATA IN (fix C)
+uv run tools/mips.py dis 0x88027430 4                               # autodetect: the handler's return (fix C target)
+uv run tools/mips.py dis 0x8802b7cc 18                              # codec monitor: CS42528 reg 0x08 bit 7 -> 0x8802b344
+uv run tools/mips.py dis 0x8802b874 42                              # codec monitor: fix D branch (0x8802b904) + return mute
+uv run tools/mips.py dis 0x8802bb38 22                              # CS42528 reg 0x08 (RCVR Status) & reg 0x26 (UNLOCK)
+uv run tools/mips.py dis 0x8802bce4 16                              # x_Cs42528_Init register table loop
+uv run tools/mips.py dis 0x88029488 34                              # DSP state 2: input set-up, resets stream & cache
+uv run tools/mips.py dis 0x800a2e50 5                               # updater: erase of the DSP flash
+uv run tools/mips.py modules                                        # Bar 3.1 DEFLATE modules
+uv run tools/mips.py --model bar21 dis 0x8802af20 6                 # Bar 2.1: fix D branch (0x8802af20) & fix A #2
+uv run tools/mips.py --model bar21 dis 0x88026f04 3                 # Bar 2.1: fix C branch (0x88026f04 -> 0x88026d90)
+uv run tools/mips.py --model bar21 modules                          # Bar 2.1 DEFLATE modules
 ```
 
-To check a patched file against the original: `cmp -l firmware/original/JBLBAR3_1.HUI
-firmware/patched/fix-A/JBLBAR3_1.HUI` lists the 8 changed bytes (10 for `fix-A+C`).
-`uv run tools/patch.py firmware/original/JBLBAR3_1.HUI build/fix-A/JBLBAR3_1.HUI` rebuilds the fix A file, and the same
-with `20 --ignore-silence` the fix A + C file; each must be byte-identical.
+To check a patched file against the original: `cmp -l firmware/bar-3.1/original/JBLBAR3_1.HUI
+firmware/bar-3.1/patched/fix-A/JBLBAR3_1.HUI` lists the 8 changed bytes (10 for `fix-A+C`, 50 for `fix-A20+B+C+D`).
+Rebuilding any published variant with `tools/patch.py` produces a byte-identical file matching [SHA256SUMS](SHA256SUMS).
 
 ## Sources
 
@@ -550,6 +685,11 @@ Cirrus Logic:
 - CS4953x4/CS4970x4 System Designer's Guide, DS810UM6 (Table 7-1 autodetect messages, §7.6.2 OS module, §6.1.2.1): <https://statics.cirrus.com/pubs/manual/CS4953x4_4970x4_System_Designers_Guide_UM6.pdf>
 - AN123, Stereo PCM Application User's Guide for the CS492X Family (silence threshold behaviour): <https://pdf.datasheet.live/de5f16cf/cirrus.com/AN123.html>
 - CS42528 datasheet, DS586F2: <https://statics.cirrus.com/pubs/proDatasheet/CS42528_F2.pdf>
+- US Patent 6,205,223 (*Input data format autodetection systems and methods*, Cirrus Logic, 2001): why 48,000 was chosen as a 1 s word-pair threshold and how parallel sync search detects compressed streams during PCM
+
+Community research:
+
+- Issue #1 by [@mikeyd12377](https://github.com/mikeyd12377) (Bar 2.1 V48 port, Fix D discovery, Fix B + D hardware tests, US 6,205,223): <https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1>
 
 Source side:
 
