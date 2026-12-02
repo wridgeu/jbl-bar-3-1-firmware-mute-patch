@@ -1,4 +1,4 @@
-"""Unpack / repack / check a JBL Bar 3.1 .HUI firmware container.
+"""Unpack / repack / check a JBL Bar 3.1 / Bar 2.1 .HUI firmware container.
 
 Layout (little-endian):
   0x00 'HUI ', version=1, part count, table offset (0x30), file size
@@ -20,8 +20,15 @@ def key(i: int) -> int:
     return 0xA5 ^ (i & 0x54)
 
 
+_KEY_BLOCK = bytes(key(i) for i in range(128))  # key(i) repeats every 128 bytes (0x54 has bits < 128)
+
+
 def unscramble(raw: bytes) -> bytes:
-    return bytes(b ^ key(i) for i, b in enumerate(raw))
+    n = len(raw)
+    if not n:
+        return b""
+    mask = (_KEY_BLOCK * (n // 128 + 1))[:n]
+    return (int.from_bytes(raw, "little") ^ int.from_bytes(mask, "little")).to_bytes(n, "little")
 
 
 def neg_sum32(b: bytes) -> int:
@@ -32,8 +39,10 @@ def neg_sum32(b: bytes) -> int:
 
 def parts(d: bytes):
     """Yield (index, type, offset, size, checksum, table row offset) for each part."""
+    if len(d) < 0x18:
+        raise ValueError("not a .HUI file, or truncated")
     magic, _ver, count, table, size = struct.unpack_from("<4sIIII", d, 0)
-    if magic != b"HUI " or size != len(d):
+    if magic != b"HUI " or size != len(d) or table + count * 0x20 > len(d):
         raise ValueError("not a .HUI file, or truncated")
     for i in range(count):
         t, _, off, sz, ck = struct.unpack_from("<IIIII", d, table + i * 0x20)

@@ -1,5 +1,13 @@
-a0b9898421ecdb408af6f5eaf1ff663c32edd45fa6f99d09603626583f3e96dd  firmware/original/JBL_BAR_3_1_USB_V49.zip
-d5d014f18cfb17a4e4f65179cd14d024c7462f7a7c6fd78f65aaf704287bcaa6  firmware/original/JBLBAR3_1.HUI
-23e887b609af4cb7f3b23c8b0aa565ad5e2d0bd5b267ccc0ac436feab19ab5c8  firmware/original/JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf
-9238994226eb5a4d9bdd22d066f8ea17885997f3700eefd0899ac661ca06f395  firmware/patched/fix-A/JBLBAR3_1.HUI
-b1cd6ca6b6b5e45038644bd93e9dc391db372340941f3ac0bdcc3a8799ffc808  firmware/patched/fix-A+C/JBLBAR3_1.HUI
+a0b9898421ecdb408af6f5eaf1ff663c32edd45fa6f99d09603626583f3e96dd  firmware/bar-3.1/original/JBL_BAR_3_1_USB_V49.zip
+d5d014f18cfb17a4e4f65179cd14d024c7462f7a7c6fd78f65aaf704287bcaa6  firmware/bar-3.1/original/JBLBAR3_1.HUI
+23e887b609af4cb7f3b23c8b0aa565ad5e2d0bd5b267ccc0ac436feab19ab5c8  firmware/bar-3.1/original/JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf
+9238994226eb5a4d9bdd22d066f8ea17885997f3700eefd0899ac661ca06f395  firmware/bar-3.1/patched/fix-A/JBLBAR3_1.HUI
+b1cd6ca6b6b5e45038644bd93e9dc391db372340941f3ac0bdcc3a8799ffc808  firmware/bar-3.1/patched/fix-A+C/JBLBAR3_1.HUI
+32a7c939ffa8b927749ff4c5541f680a8eb95e49ad3524aec1ec29c5789b58d0  firmware/bar-3.1/patched/fix-A20+B+C+D/JBLBAR3_1.HUI
+8ae8ea4c0cca7521340937e45d98f97f6f95778433a03f07be38f8dd1b57337f  firmware/bar-3.1/patched/fix-A30+B+C+D/JBLBAR3_1.HUI
+336a21c569ece0e8b578c40817449f95fd0d78095186085c8d79c1c200e2221e  firmware/bar-2.1/original/JBL_BAR_2_1_USB_V48_1.zip
+82b38af541e2210bb64589cb6b05a15c266fc887650825fbe602e2119ca2f670  firmware/bar-2.1/original/JBLBAR2_1.HUI
+c293de02d71f66650ea8882bce6a84950a2bda7ce35a396067a76939eb01be22  firmware/bar-2.1/original/JBL Bar 2.1 Upgrade instructions ENGLISH V48.pdf
+57d1193962e05415c36f18ccc08f050788f901d481149da3ff0f9572df41a8ea  firmware/bar-2.1/patched/fix-B10s+D/JBLBAR2_1.HUI
+27aae5b994cac45d2d56db69d7616e01619343fa385691e2802ff25ea52f2e63  firmware/bar-2.1/patched/fix-A30+B+D/JBLBAR2_1.HUI
+336d38ff7644e71e96108af1296b4dac6ff4c747b32786fca738a2e13525d46b  firmware/bar-2.1/patched/fix-A30+B+C+D/JBLBAR2_1.HUI

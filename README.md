@@ -1,35 +1,43 @@
-<h1 align="center">JBL Bar 3.1 (2018–2020)</h1>
+<h1 align="center">JBL Bar 3.1 &amp; Bar 2.1 (2018–2020)</h1>
 
 <p align="center">
-  3.1-channel 4K Ultra HD soundbar with wireless subwoofer<br>
-  <b>Unofficial firmware patch for the audio cut-out after silence</b>
+  3.1-channel &amp; 2.1-channel soundbars with wireless subwoofer<br>
+  <b>Unofficial firmware patches for the audio cut-out after silence</b>
 </p>
 
-An unofficial patch for the [**JBL Bar 3.1**](https://support.jbl.com/de/de/speakers/speakers-soundbars/JBL+BAR+3.1.html)
-(2018 to 2020, the 3.1 with the wireless subwoofer) on firmware **V49**, the newest on JBL's download page. Not for any
-other JBL model.
+Unofficial patches for the [**JBL Bar 3.1**](https://support.jbl.com/de/de/speakers/speakers-soundbars/JBL+BAR+3.1.html)
+(firmware **V49**, `JBLBAR3_1.HUI`) and the sister **JBL Bar 2.1** (2018 original model, not the Deep Bass Mk2;
+firmware **V48**, `JBLBAR2_1.HUI`). Not for any other JBL model.
 
 **The problem:** after a pause or a moment of digital silence, the bar mutes and needs from 0.6 s to over a second before
 sound comes back, and the display shows "PCM" each time ([Why this exists](#why-this-exists)).
 
-**The fix:** flash the prebuilt **A+C** build, `firmware/patched/fix-A+C/JBLBAR3_1.HUI`. On the test unit, sound now
-comes back almost at once. It is experimental and has been tested on one unit only, so read the warnings below first.
+**The fix:** pick a prebuilt firmware for your exact model in `firmware/bar-3.1/patched/` or
+`firmware/bar-2.1/patched/` (or build your own with `tools/patch.py`). Read the warnings below first.
 
-- **Fix A** shortens the safety mute the bar adds whenever the incoming signal changes or stops: 0.6 s → 0.2 s in A+C
-  (0.1 s in the fix-A-only build).
-- **Fix B** makes the bar's sound processor (the DSP) wait longer before it reports silence. Experimental and not
-  prebuilt.
-- **Fix C** stops the bar from restarting the DSP after every pause, which is what took the longest and showed "PCM".
+- **Fix A** shortens the safety mute the bar adds whenever the incoming signal loses lock or changes format (0.6 s →
+  0.1–0.3 s).
+- **Fix B** raises the DSP's silence threshold (stock 0.5 s → e.g. 10 s or 10 min) so the sound processor stays in PCM
+  mode instead of internally muting and triggering a reboot.
+- **Fix C** makes the main program ignore the DSP's "silent input" report, skipping the slow DSP reboot and "PCM" banner.
+- **Fix D** skips the codec's digital-silence mute and its 0.2 s return mute on plain digital zeros while the input stays
+  locked, while keeping auto standby, unlock and format-change mutes intact (discovered by
+  [@mikeyd12377](https://github.com/mikeyd12377) in
+  [#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)).
 
-The repository also holds the official firmware (unmodified, with hashes), the scripts that build and check every
-variant, and the research behind it ([NOTES.md](NOTES.md)). How the fixes work: [The three fixes](#the-three-fixes).
+The repository holds the official firmwares (unmodified, with hashes), the prebuilt patched variants, the scripts that
+build and check every variant for both models, and the research behind them ([NOTES.md](NOTES.md)). How the fixes work:
+[The four fixes](#the-four-fixes).
 
 > [!CAUTION]
 > **Flashing modified firmware can make your soundbar permanently unusable ("bricked").**
-> This modification is unofficial and unsupported. Fix A and fix A + C have each been tested on **one** unit only, and
-> fix B in its current form on **none**. JBL no longer supports the Bar 3.1, and the only known recovery methods for a
-> soundbar that no longer starts require opening the case. **If you cannot afford to lose the soundbar, do not flash
-> this.**
+> This modification is unofficial and unsupported. On **Bar 3.1**, `fix-A` and `fix-A+C` have been tested on **one**
+> unit; `fix-A20+B+C+D` and `fix-A30+B+C+D` combine fixes verified in Bar 3.1 disassembly and hardware-tested on the
+> sister Bar 2.1 ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)), but have **not yet been
+> flashed on a Bar 3.1**. On **Bar 2.1**, `fix-B10s+D` and `fix-A30+B+D` have been tested on **one** unit in
+> [#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1); `fix-A30+B+C+D` adds Fix C (verified in
+> Bar 2.1 disassembly, untested on a Bar 2.1). JBL no longer supports these models, and recovery requires opening the
+> case. **If you cannot afford to lose the soundbar, do not flash this.**
 
 > [!WARNING]
 > **Disclaimer: use entirely at your own risk.**
@@ -38,24 +46,27 @@ variant, and the research behind it ([NOTES.md](NOTES.md)). How the fixes work: 
 > - The authors and contributors **accept no liability and no responsibility** for any damage or loss of any kind,
 >   including a bricked or damaged soundbar, subwoofer, TV or other device, lost warranty, or any other direct or indirect
 >   consequence of using this.
-> - The research is reverse engineering. It **may contain errors**, and most of it has not been checked on hardware.
+> - The research is reverse engineering. It **may contain errors**, and not every build has been tested on hardware.
 > - **You** decide to flash it, and you are solely responsible for the result. Flashing almost certainly voids any
 >   warranty that is left.
-> - **Bar 3.1 only.** Do not use it on any other model (Bar 2.1, Bar 5.1, Bar Studio, ...), and do not flash firmware of
->   another model on the Bar 3.1; see [Firmware of other JBL models](#firmware-of-other-jbl-models).
-> - **Keep the power on** during the update, which takes about 5 to 6 minutes.
+> - **Match your exact model.** Use `firmware/bar-3.1/` (`JBLBAR3_1.HUI`) only on a **Bar 3.1 (V49)** and
+>   `firmware/bar-2.1/` (`JBLBAR2_1.HUI`) only on a **Bar 2.1 (V48)**. Never cross-flash between models or use these on a
+>   Bar 2.1 Deep Bass, Bar 5.1, Bar Studio, Bar 9.1, etc.; see [Firmware of other JBL models](#firmware-of-other-jbl-models).
+> - **Keep the power on** during the update, which takes about 4 to 6 minutes.
 
 > [!IMPORTANT]
 > This project is not affiliated with or endorsed by JBL or Harman International. "JBL" is a trademark of Harman
-> International Industries. The original firmware is Harman's copyrighted software, included unmodified so that the patch
-> can be reproduced and verified. See [Legal](#legal).
+> International Industries. The original firmwares are Harman's copyrighted software, included unmodified so that every
+> patch can be reproduced and verified. See [Legal](#legal).
 
 ## Contents
 
 - [Quick start](#quick-start)
+  - [JBL Bar 3.1 (V49)](#jbl-bar-31-v49)
+  - [JBL Bar 2.1 (V48)](#jbl-bar-21-v48)
 - [Experience so far](#experience-so-far)
 - [Why this exists](#why-this-exists)
-- [The three fixes](#the-three-fixes)
+- [The four fixes](#the-four-fixes)
 - [What is verified](#what-is-verified)
 - [Repository layout](#repository-layout)
 - [Installing](#installing)
@@ -74,56 +85,71 @@ variant, and the research behind it ([NOTES.md](NOTES.md)). How the fixes work: 
 
 Read the warnings above first.
 
-1. **Check that your bar runs V49.** On the remote, hold **DIM DISPLAY** for 3 to 4 s, then press **SOUND MODE**, then
-   **NIGHT MODE** (from JBL's V49 instructions). The second number shown is the MCU version. If it is below 49, install
-   the **official** V49 first.
-2. **Pick a build.** Both files are named `JBLBAR3_1.HUI`, as the soundbar expects, so each has its own folder:
+1. **Check your MCU version.** On the remote, hold **DIM DISPLAY** for 3 to 4 s, then press **SOUND MODE**, then
+   **NIGHT MODE** (from JBL's instructions). The second number shown is the MCU version:
+   - **Bar 3.1:** must be **49**. If below 49, install the official `firmware/bar-3.1/original/JBLBAR3_1.HUI` first.
+   - **Bar 2.1:** must be **48**. If below 48, install the official `firmware/bar-2.1/original/JBLBAR2_1.HUI` first.
+2. **Pick a prebuilt file for your model.** Each build lives in its own folder with the exact filename the soundbar's
+   updater expects (`JBLBAR3_1.HUI` or `JBLBAR2_1.HUI`). To download a single file, open it on GitHub and choose
+   **Download raw file**.
 
-   | Build | File | What to expect |
-   |---|---|---|
-   | **Fix A (20 ticks) + C**, recommended | `firmware/patched/fix-A+C/JBLBAR3_1.HUI` | sound back almost at once after a pause, pops about as mild as with the stock firmware; experimental, tested on one unit |
-   | **Fix A** | `firmware/patched/fix-A/JBLBAR3_1.HUI` | the longest-tested build; sound back only a little sooner |
+### JBL Bar 3.1 (V49)
 
-   To download a single file, open it on GitHub and choose **Download raw file**.
-3. **Check its SHA-256** against the matching line in [SHA256SUMS](SHA256SUMS): `Get-FileHash .\JBLBAR3_1.HUI` in
-   PowerShell, `sha256sum JBLBAR3_1.HUI` elsewhere, or `sha256sum -c SHA256SUMS` in a clone. Do not flash a file whose
-   hash does not match.
+| Build | File | Hardware status &amp; what to expect |
+|---|---|---|
+| **Fix A (20 ticks) + C** *(proven on Bar 3.1)* | `firmware/bar-3.1/patched/fix-A+C/JBLBAR3_1.HUI` | ✅ tested on 1 Bar 3.1; sound back almost at once after a pause, mild pops; still subject to the 0.2 s codec digital-silence return mute |
+| **Fix A (20 ticks) + B (10 min) + C + D** *(full fix, 0.2 s unlock)* | `firmware/bar-3.1/patched/fix-A20+B+C+D/JBLBAR3_1.HUI` | ⚠️ **untested on Bar 3.1** (B+D tested on Bar 2.1, A20+C tested on Bar 3.1); eliminates all digital-silence mutes; fastest wake-up after Chromecast 3 s standby |
+| **Fix A (30 ticks) + B (10 min) + C + D** *(full fix, 0.3 s unlock)* | `firmware/bar-3.1/patched/fix-A30+B+C+D/JBLBAR3_1.HUI` | ⚠️ **untested on Bar 3.1** (A30+B+D tested pop-free on Bar 2.1); eliminates all digital-silence mutes with a cleaner 0.3 s unlock / PCM ↔ Dolby mute |
+| **Fix A (10 ticks)** *(minimal)* | `firmware/bar-3.1/patched/fix-A/JBLBAR3_1.HUI` | ✅ longest-tested Bar 3.1 build; sound back only a little sooner |
+
+### JBL Bar 2.1 (V48)
+
+| Build | File | Hardware status &amp; what to expect |
+|---|---|---|
+| **Fix A (30 ticks) + B (10 min) + D** *(proven on Bar 2.1)* | `firmware/bar-2.1/patched/fix-A30+B+D/JBLBAR2_1.HUI` | ✅ tested on 1 Bar 2.1 ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)); menu beeps preserved, PCM ↔ Dolby works, no pops, volume/EQ kept |
+| **Fix B (10 s) + D** *(minimal silence fix, stock unlock mute)* | `firmware/bar-2.1/patched/fix-B10s+D/JBLBAR2_1.HUI` | ✅ tested on 1 Bar 2.1 ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)); menu beeps preserved, stock 0.6 s unlock/format mute |
+| **Fix A (30 ticks) + B (10 min) + C + D** *(full fix with C safety net)* | `firmware/bar-2.1/patched/fix-A30+B+C+D/JBLBAR2_1.HUI` | ⚠️ **C untested on Bar 2.1** (A30+B+D tested on Bar 2.1, C tested on Bar 3.1); adds Fix C so pauses beyond 10 min still skip DSP reboot |
+
+3. **Check its SHA-256** against the matching line in [SHA256SUMS](SHA256SUMS): `Get-FileHash .\JBLBAR3_1.HUI` (or
+   `.\JBLBAR2_1.HUI`) in PowerShell, `sha256sum <file>` elsewhere, or `sha256sum -c SHA256SUMS` in a clone. **Do not
+   flash a file whose hash does not match.**
 4. **Flash it** from a USB stick as in [Installing](#installing) (AUX cable to the subwoofer, **VOLUME DOWN + POWER**,
-   about 5 to 6 minutes; keep the power on).
-5. **Test it** (pauses short and long, a switch to Dolby/DTS, standby). If anything is wrong, flash the other build or
-   the original firmware ([Going back](#going-back-to-the-official-firmware)).
+   about 4 to 6 minutes; keep the power on).
+5. **Test it** (short and long pauses, menu beeps, PCM ↔ Dolby/DTS switches, auto standby). If anything is wrong, flash
+   another build or the original firmware ([Going back](#going-back-to-the-official-firmware)).
 
-The 20-tick mute is what worked best on the test unit, not a rule: to try other values, see
-[Choosing the mute length](#choosing-the-mute-length).
-
-**Where to go next:** [Experience so far](#experience-so-far) for the test results,
-[The three fixes](#the-three-fixes) for what each fix changes, [Building it yourself](#building-it-yourself) and
-[Choosing the fixes](#choosing-the-fixes) for your own builds (including fix B), and [NOTES.md](NOTES.md) for the
-research.
+**Where to go next:** [Experience so far](#experience-so-far) for hardware test results,
+[The four fixes](#the-four-fixes) for what each fix changes, [Building it yourself](#building-it-yourself) and
+[Choosing the fixes](#choosing-the-fixes) for custom builds, and [NOTES.md](NOTES.md) for the reverse-engineering
+details.
 
 ## Experience so far
 
-One unit, Chromecast through the TV over HDMI ARC. No guarantee that yours behaves the same.
+No guarantee that your unit behaves identically.
 
-**Fix A (10 ticks):**
+### JBL Bar 3.1 (V49) — 1 unit, Chromecast through TV (PCM) over HDMI ARC
 
-- **Nothing broke.** The update was accepted, and the soundbar has worked normally since.
-- **The difference is noticeable, but small.** Sound comes back a little faster after a pause; for everyday use the gain
-  is close to negligible.
-- **Clicks on pause/resume remain.** The stock firmware clicks too, only later.
+- **Fix A (10 ticks):** update accepted, nothing broke; sound returns slightly sooner after a pause, clicks remain.
+- **Fix B with threshold 0** (Cirrus' guide recommendation): bar showed "PCM" and played **no audio at all**. Flashing
+  fix A restored sound. `0` is therefore refused by `patch.py`.
+- **Fix A + C:**
+  - **10 ticks** (`10 --ignore-silence`): sound returns immediately after a pause and `"PCM"` no longer appears; slight
+    pops remain from the 0.1 s codec mute.
+  - **20 ticks** (`20 --ignore-silence`, prebuilt `fix-A+C`): sound returns almost at once and pops are much milder,
+    about as on stock firmware.
+- **Fix A20+B+C+D and Fix A30+B+C+D:** verified by disassembly and independent binary audit on Bar 3.1 V49; **not yet
+  hardware-tested on a Bar 3.1 unit**.
 
-**Fix B with threshold 0** (the value Cirrus' guide recommends): the bar showed "PCM" but played **no audio at all**.
-Flashing fix A again brought the sound back. 0 is therefore refused by `patch.py`; large thresholds are untested.
+### JBL Bar 2.1 (V48) — 1 unit, TV / Roku over HDMI ARC ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1), [@mikeyd12377](https://github.com/mikeyd12377))
 
-**Fix A + C:**
-
-- **10 ticks** (`10 --ignore-silence`): **sound is back immediately after a pause**, and the display no longer shows
-  "PCM" when it returns. A clear improvement over fix A alone. Slight pops remain; they come from fix A's shorter codec
-  mute, not from fix C.
-- **20 ticks** (`20 --ignore-silence`, the prebuilt `fix-A+C`): sound is back almost at once, and the pops are much
-  milder, about as they were with the stock firmware. A good compromise; 30 ticks was not tried.
-- Not checked yet, for either: volume/EQ after many pauses, PCM ↔ Dolby/DTS switches, standby, other inputs (see the
-  checklist in [Choosing the fixes](#choosing-the-fixes)).
+- **Fix B (10 s) alone:** `"PCM"` no longer appeared on short pauses, but TV menu beeps over ARC were still lost after
+  ~0.5 s of silence — leading to the discovery of **Fix D**.
+- **Fix B (10 s) + D** (prebuilt `fix-B10s+D`): TV menu beeps no longer cut off; PCM ↔ Dolby switching works; no pops;
+  volume and EQ kept.
+- **Fix A (30 ticks) + B (10 min) + D** (prebuilt `fix-A30+B+D`): works well; PCM ↔ Dolby switching is fine and there
+  are no pops.
+- **Still present (by design):** a 1–2 s delay with `"PCM"` shown when starting a new video with a stream/sample-rate
+  change (full DSP setup triggered by the source's rate change; not addressed by these patches).
 
 ## Why this exists
 
@@ -142,190 +168,219 @@ Chromecast, which behaves the same way. JBL support's answer:
 > source component, the menu sounds may not come through. We have an update coming that will shorten the lock on time to
 > less than .6 seconds."
 
-V49's codec mute of 60 ticks of 10 ms (0.6 s) is consistent with that promise, although V49's release notes do not
-mention it, and no older Bar 3.1 firmware was available to compare.
+V49's (and Bar 2.1 V48's) codec mute of 60 ticks of 10 ms (0.6 s) is consistent with that promise, although the release
+notes do not mention it, and no older firmware was available to compare.
 
-## The three fixes
+## The four fixes
 
 Terms used below:
 
-- **Codec:** the chip that receives the digital audio and tells the main program when the signal locks, changes or
-  goes silent.
-- **DSP:** the Cirrus sound processor that decodes PCM, Dolby and DTS. It has its own flash chip.
+- **Codec:** the CS42528 chip that receives the digital audio and tells the main program when the signal locks, changes
+  or goes silent.
+- **DSP:** the Cirrus sound processor (CS4953x4 / CS4970x4) that decodes PCM, Dolby and DTS. It has its own flash chip.
 - **Tick:** 10 ms, the unit of the bar's mute timer. 60 ticks = 0.6 s.
 - **Part 0 / part 2:** the main program and the DSP's flash image inside the `.HUI` update file.
 
-Sound is lost after a pause in two ways:
+Sound is lost after a pause in three ways:
 
-1. **DSP re-setup after silence.** After 48,000 samples of digital silence (about 0.5 to 1 s at 48 kHz), the DSP reports
-   "silent input". The bar then mutes and forgets the stream. When sound returns, it sets the DSP up again from scratch:
-   a 0.55 s mute (which covers a 0.3 s wait), then a further mute of at least 50 ms (at least 0.5 s on HDMI inputs).
-   That is when the display shows "PCM".
-2. **Codec mute.** Whenever the audio codec loses lock, reports digital silence or sees a different format, the bar
-   mutes for 60 ticks (0.6 s).
+1. **DSP re-setup after silence.** After 48,000 L+R samples of digital silence (0.5 s at 48 kHz), the DSP enters a
+   silent state (muting itself) and reports "silent input". The bar then mutes and forgets the stream. When sound
+   returns, it sets the DSP up again from scratch: a 0.55 s mute (which covers a 0.3 s wait), then a further mute of at
+   least 50 ms (at least 0.5 s on HDMI inputs). That is when the display shows "PCM".
+2. **Codec digital-silence mute pair.** While the input is still locked, CS42528 sets its `DIGITAL SILENCE` flag on
+   plain zeros. After ~0.5 s the codec monitor runs `mute(60, 8)` (0.6 s) and sets a flag (`gp+0x34f` on Bar 3.1,
+   `gp+0x357` on Bar 2.1) that triggers a second **`mute(20, 13)` (0.2 s)** when sound returns — swallowing short menu
+   sounds even with fix A + C.
+3. **Codec unlock / format-change mute.** Whenever the audio codec genuinely loses lock or sees a different format, the
+   bar mutes for 60 ticks (0.6 s).
 
-Fix A shortens the codec mute. Fixes B and C both go after the DSP re-setup, at different ends: B keeps the DSP from
-sending the "silent input" report, C makes the bar ignore it.
+Fix A shortens the codec mutes. Fixes B and C go after the DSP re-setup at different ends: B keeps the DSP from
+entering its silent state or sending the report, C makes the bar ignore the report. Fix D skips the codec's
+digital-silence mute pair on plain zeros.
 
-| | Fix A: codec mute | Fix B: DSP silence threshold | Fix C: ignore the silence report |
-|---|---|---|---|
-| Changes | 3 mute timeouts: 60 → 10 ticks (20 in A+C) | 8 DSP settings: 48,000 → `0x7fffffff` | 1 branch |
-| Effect | codec mute 0.1 s (0.2 s) instead of 0.6 s | DSP should practically never report silence | DSP re-setup skipped |
-| Status | ✅ tested, 1 unit | ❌ 0: no audio · ⚠️ others untested | ⚠️ tested, 1 unit, with A |
-| Part changed | part 0 (main program) | part 2 (DSP flash) | part 0 (main program) |
-| Prebuilt file | `fix-A/`, and in `fix-A+C/` | none | in `fix-A+C/` |
-| In `patch.py` | on by default (ticks argument) | `--silence N` | `--ignore-silence` |
+| | Fix A: codec mute | Fix B: DSP silence threshold | Fix C: ignore silence report | Fix D: skip digital-silence mute |
+|---|---|---|---|---|
+| Changes | 2 or 3 mute timeouts: 60 → 10–30 ticks | 8 DSP settings: 48,000 → e.g. `57600000` (10 min) | 1 branch (`0x880275a4` / `0x88026f04`) | 1 branch (`0x8802b904` / `0x8802af20`) |
+| Effect | shorter unlock / format-change mute | DSP stays in PCM mode during pauses | DSP re-setup skipped | skips 0.6 s silence mute + 0.2 s return mute |
+| Status | ✅ Bar 3.1 &amp; Bar 2.1 | ❌ 0: no audio · ✅ large on Bar 2.1 ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)), ⚠️ untested on Bar 3.1 | ✅ Bar 3.1 (with A) · ⚠️ untested on Bar 2.1 | ✅ Bar 2.1 ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)) · ⚠️ untested on Bar 3.1 |
+| Part changed | part 0 (main program) | part 2 (DSP flash) | part 0 (main program) | part 0 (main program) |
+| In `patch.py` | on by default (`ticks` arg) | `--silence N` | `--ignore-silence` | `--skip-silence-mute` |
 
-The three are independent: each can be built alone or with the others (see [Choosing the fixes](#choosing-the-fixes)).
-If the source stops sending altogether (a Chromecast does after 3 s of silence, see
-[Other things to try](#other-things-to-try)), the codec loses lock, which fix A shortens. B and C are aimed at pauses in
-which the source keeps sending digital silence; whether they also help when it stops is not known.
+The four fixes are independent and can be combined freely (see [Choosing the fixes](#choosing-the-fixes)). If the source
+stops sending a clock altogether (a Chromecast does after 3 s of silence, see
+[Other things to try](#other-things-to-try)), the codec loses lock, which fix A shortens. Fixes B, C and D handle pauses
+where the source keeps sending digital silence.
 
-**Fix A** sets the three timeouts in the codec monitor:
+**Fix A** sets the timeouts in the codec monitor (all three normally; when fix D skips the digital-silence branch, only
+the two reachable sites):
 
-| Instruction | When |
-|---|---|
-| `0x8802b67c` | codec loses lock |
-| `0x8802b90c` | codec reports digital silence (`No Digital Signal Input`) |
-| `0x8802ba38` | codec reports a different signal format |
+| Bar 3.1 V49 | Bar 2.1 V48 | When |
+|---|---|---|
+| `0x8802b67c` | `0x8802ad0c` | codec loses lock (`UNLOCK`) |
+| `0x8802b90c` | `0x8802af28` | codec reports digital silence (`No Digital Signal Input`; skipped when fix D is enabled) |
+| `0x8802ba38` | `0x8802b054` | codec reports a different signal format |
 
-To keep the checksums valid, a debug log message changes from `codec:unlock,mute on` to `-ode/:uolock,mute on`. Other
-mutes (input switching, power-up), the fade-in and all other parts stay as they are.
+To keep both part 0 checksums valid, a few characters of a single-reference debug log string (`codec:unlock,mute on`, and
+on rare edge-case tick values under C + D one byte of `codec:un sample,mute`) are rewritten. Other mutes (input
+switching, power-up), the fade-in and all other parts stay unchanged.
 
-**Fix B** changes `PCM_AUTODETECT_SILENCE_THRESHOLD` of the Cirrus DSP: the number of silent samples after which the DSP
-declares silence while playing PCM. What is known:
+**Fix B** changes `PCM_AUTODETECT_SILENCE_THRESHOLD` of the Cirrus DSP: the number of silent L+R samples after which the
+DSP declares silence while playing PCM (stock 48,000 = 0.5 s at 48 kHz). What is known:
 
-- ✅ The 8 values sit in configuration blocks that no checksum covers; the DSP programs and their checksums are not touched.
-  The updater checks only the container checksums, which `patch.py` recomputes.
-- ✅ Nothing else in the main program depends on the silence report. **Auto standby** uses the codec lock, the input
-  GPIOs and HDMI +5 V, so the bar still goes to standby when the source is off.
+- ✅ The 8 values sit at identical offsets in configuration blocks of both Bar 3.1 and Bar 2.1 that no checksum covers;
+  the DSP programs and their checksums are untouched. The updater checks only the container checksums, which `patch.py`
+  recomputes.
+- ✅ Nothing else in the main program depends on the silence report. **Auto standby** uses codec lock/silence flags,
+  input GPIOs and HDMI +5 V, so the bar still goes to standby when the source is off.
 - ✅ A bad value is recoverable: fix B leaves the main program and the updater alone, and flashing fix A again after the
-  failed test with 0 restored the sound.
-- ❌ **0 means "declare silence at once"**, not "off", despite Cirrus' guide recommending 0 for non-CD sources. Tested: no
-  audio. No document defines a value that turns detection off.
-- ⚠️ `0x7fffffff` (about 6 to 12 hours of silence) is the largest value that is safe if the DSP compares it as a signed
-  number. Every Cirrus image checked (Bar 2.1, Bar 3.1, Bar 5.1) ships 48,000, so no product shows that a large value
-  works.
-- ⚠️ Possible side effects: faint hiss during long silences on HDMI inputs, where the bar used to mute the amplifier; a
-  switch from PCM to Dolby/DTS without a pause might not be detected.
+  failed test with `0` restored the sound.
+- ❌ **`0` means "declare silence at once"**, not "off", despite Cirrus' guide recommending `0` for non-CD sources.
+  Tested on Bar 3.1: no audio. `patch.py` refuses `0`.
+- ✅ Large thresholds (`960000` = 10 s and `57600000` = 10 min) worked on a **Bar 2.1 (V48)** with the identical DSP
+  layout ([#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)): PCM ↔ Dolby switching kept working
+  via the DSP's parallel IEC 61937 sync search (US Patent 6,205,223), with no pops and intact volume/EQ. ⚠️ Untested on
+  a Bar 3.1 yet. `57600000` (10 min at 48 kHz L+R) already covers the full window up to auto standby; `0x7fffffff`
+  (~6.2 hours) is the maximum signed 32-bit value `patch.py` accepts.
+- ⚠️ Possible side effects: faint hiss during long silences on HDMI inputs, where the bar used to mute the amplifier.
 
-**Fix C** changes one branch in the DSP message handler of the main program. In the stock firmware, the "silent input"
-report (code `0x20`) has no case of its own and ends up at `NO DATA IN` (the firmware's "no data" routine, named after
-its debug message): mute, and forget the stream type. Fix C sends it to the handler's return instead, so the report is
-ignored. What is known:
+**Fix C** changes one branch in the DSP autodetect handler (`0x880275a4` on Bar 3.1, `0x88026f04` on Bar 2.1). In stock
+firmware, the "silent input" report (code `0x20`) falls into `NO DATA IN` (mute, forget stream type). Fix C sends it to
+the handler's epilogue return instead (`0x88027430` / `0x88026d90`), ignoring it. What is known:
 
-- ✅ Exactly one instruction changes (`0x880275a4`). As for fix A, the debug text changes to keep the image checksums,
-  and part 0's container checksum is recomputed.
-- ✅ Only codes `0x17` to `0x20` are affected. Besides `0x20`, the only documented one is `0x1c` (AAC, which the bar
-  does not decode); it is now ignored too, instead of muting. Code `0x00` ("no data") and every other code behave as
+- ✅ Exactly one instruction changes (`0x1602ffbd` → `0x1602ffa2` on both models). Only codes `0x17` to `0x20` are
+  affected (`0x1c` AAC, unsupported, and `0x20` Silent Input Data). Code `0x00` ("no data") and all other codes behave as
   before.
-- ✅ Auto standby and the codec mute (fix A) do not depend on the report: they use the codec and the inputs, not the DSP.
-- ⚠️ What happens during a pause (partly traced in the code; the tests on one unit match):
-  1. The DSP still detects silence at the stock threshold and still sends the report. Detection is neither off nor
-     delayed.
-  2. The bar ignores the report: no mute, and it keeps the stream type ("PCM").
-  3. The DSP picks up the input again by itself when sound returns. The bar sees the same stream type as before, so
-     it skips the set-up: no 0.55 s mute and no "PCM" on the display.
-- ✅ The full set-up still runs when something really changes, for example a source switch or a new stream type
-  (PCM ↔ Dolby/DTS). None of the paths that start it goes through the changed branch.
-- ⚠️ Possible side effect: if the DSP loads its configuration again on its own, volume or EQ settings might be lost
-  until the next input change.
-- ⚠️ Fix C changes part 0, like fix A: if it went wrong badly enough to stop the bar from starting, the updater would be
-  gone with it. Fix A shows that a part 0 change that keeps its checksums is accepted and boots. The changed branch only
-  matters when the DSP sends one of those codes.
+- ✅ Auto standby and codec mutes do not depend on the report.
+- ✅ Full DSP set-up still runs on input switches, sample-rate changes and PCM ↔ Dolby/DTS switches.
+- ⚠️ Without fix B, the DSP still enters Silent Input Data internally after 0.5 s; combined with fix B, the DSP stays
+  in PCM mode and fix C serves as a safety net if silence ever exceeds fix B's threshold.
+
+**Fix D** (discovered by [@mikeyd12377](https://github.com/mikeyd12377) in
+[#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)) changes one branch in the codec monitor
+(`0x8802b904` on Bar 3.1, `0x8802af20` on Bar 2.1: `beqz` → `b`, `0x1040ffdf` → `0x1000ffdf`). In stock firmware,
+plain digital zeros set CS42528's `DIGITAL SILENCE` bit while the input stays locked; after ~0.5 s the bar runs
+`mute(60, 8)` and sets a flag (`gp+0x34f` / `gp+0x357`) that triggers a further `mute(20, 13)` (0.2 s) when audio
+resumes. Fix D skips that branch. What is known:
+
+- ✅ Exactly one instruction changes, verified in both Bar 3.1 V49 and Bar 2.1 V48 disassemblies (including delay-slot
+  safety and zero external jumps into the skipped block).
+- ✅ Both the digital-silence `mute(60, 8)` and the 0.2 s return `mute(20, 13)` are skipped. Exhaustive scans of both
+  firmwares confirm `gp+0x34f` (Bar 3.1) and `gp+0x357` (Bar 2.1) are used nowhere else.
+- ✅ Auto standby (`gp+0x343`/`gp+0x346` via `0x8802baa8` on Bar 3.1), genuine codec `UNLOCK` mutes and format-change
+  mutes are unchanged.
+- ✅ Tested on a Bar 2.1 V48 in [#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1) (TV menu beeps
+  over ARC no longer lost, no pops); ⚠️ not yet tested on a Bar 3.1 unit.
 
 > [!NOTE]
 > **Clicks.** The codec mute hides clicks while the audio chain re-syncs, so a shorter mute makes them easier to hear.
-> To mute longer, build another value (see [Choosing the mute length](#choosing-the-mute-length)).
+> To mute longer, pick `fix-A30+B+C+D` or build another value (see [Choosing the mute length](#choosing-the-mute-length)).
 
 ## What is verified
 
 | Claim | Status |
 |---|---|
-| The ZIP in `firmware/original/` is byte-identical to JBL's download | ✅ SHA-256 |
-| `fix-A` passes all container checksums | ✅ |
-| `fix-A` keeps both checksums of the main program image | ✅ |
-| The same two checks for `fix-A+C`, whose only further changes are the fix C branch and a different debug text | ✅ |
-| The checksum and header rules also hold for a second official firmware (Bar 2.1 V48) | ✅ |
-| `fix-A`: only the 3 timeouts, the debug text and part 0's checksum in the container table differ; the compressed modules, the other parts and the part 0 header are byte-identical | ✅ |
-| Fix A: the changed instructions are safe on every code path | ✅ disassembly |
+| Official ZIPs in `firmware/bar-3.1/original/` and `firmware/bar-2.1/original/` are byte-identical to JBL's downloads | ✅ SHA-256 |
+| All 7 prebuilt `.HUI` files pass container checksums, both Sunplus part 0 checksums, and every DEFLATE module CRC32 | ✅ automated (`selftest.py`) &amp; independent audit |
+| All 9 DSP programs in part 2 pass their `u32 sum == 0` checksums after Fix B | ✅ verified |
+| All 252 Bar 3.1 combinations (`ticks 1..63` × C × D) pass every checksum &amp; string invariant | ✅ exhaustive test |
 | One tick is 10 ms (2 ms timer interrupt, countdown on every 5th) | ✅ traced in the code ([NOTES](NOTES.md#how-long-a-tick-is)), not measured |
-| The soundbar accepts both patched files and works | ✅ 1 unit, Chromecast through the TV over HDMI ARC |
-| The updater checks the model ("3.1") and the part checksums, and writes every part | ✅ disassembly ([NOTES](NOTES.md#the-updater)), not fully traced |
-| Flashing again restores a broken DSP configuration | ✅ 1 unit (fix A over fix B with threshold 0) |
-| Fix B: no checksum covers the changed values, and nothing else in the main program depends on them | ✅ analysis ([NOTES](NOTES.md#fix-b-the-dsp-silence-threshold)) |
-| Fix B with threshold 0 | ❌ no audio |
-| Fix B with a large threshold | ⚠️ not tested |
-| Fix C: the changed branch is taken only by codes `0x17` to `0x20`, and its new target is the handler's normal return, with the same stack frame | ✅ disassembly ([NOTES](NOTES.md#fix-c-ignore-the-silence-report)) |
-| Fix C: a real change (source switch, new stream type) still starts the full DSP set-up | ✅ disassembly ([NOTES](NOTES.md#fix-c-ignore-the-silence-report)) |
-| Fix C on a soundbar | ✅ tested on one unit, with A at 10 and 20 ticks: sound back at once or almost at once, no "PCM" · ⚠️ side effects not checked yet |
-| Dolby, DTS, other sample rates, optical, Bluetooth | ⚠️ not systematically tested |
-| Subwoofer link, long-term use | ⚠️ not tested |
+| Updater checks the model (`"3.1"` / `"2.1"`) and per-part u32 sums, and writes every part | ✅ disassembly ([NOTES](NOTES.md#the-updater)) |
+| Flashing again restores a broken DSP configuration | ✅ 1 Bar 3.1 (fix A over fix B with threshold 0) |
+| Bar 3.1: `fix-A` and `fix-A+C` accepted by the bar and work | ✅ 1 Bar 3.1 (Chromecast over HDMI ARC) |
+| Bar 3.1: `fix-A20+B+C+D` and `fix-A30+B+C+D` | ✅ disassembly &amp; binary audit · ⚠️ not yet flashed on a Bar 3.1 |
+| Bar 2.1: `fix-B10s+D` and `fix-A30+B+D` accepted by the bar and work | ✅ 1 Bar 2.1 (TV / Roku over HDMI ARC, [#1](https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1)) |
+| Bar 2.1: `fix-A30+B+C+D` | ✅ disassembly &amp; binary audit · ⚠️ Fix C not yet flashed on a Bar 2.1 |
+| Fix B with threshold `0` | ❌ no audio (refused by `patch.py`) |
+| Fix D: skips only digital-silence `mute(60, 8)` + return `mute(20, 13)`; `gp+0x34f`/`gp+0x357` unused elsewhere; auto standby, unlock &amp; format mutes intact | ✅ disassembly on both models ([NOTES](NOTES.md#fix-d-skip-the-codecs-digital-silence-mute)) |
+| Dolby/DTS, optical, Bluetooth, subwoofer link, long-term use | ⚠️ PCM ↔ Dolby tested on Bar 2.1; not systematically tested across all inputs/modes |
 | Flashing the official file again restores stock firmware | ⚠️ likely (same updater path as above), not tested |
 
-The key addresses in this README and in [NOTES.md](NOTES.md) can be checked against the original firmware with one
-command each. See [Checking these notes yourself](NOTES.md#checking-these-notes-yourself).
+Every address in this README and in [NOTES.md](NOTES.md) can be checked against the original firmwares with one command
+each. See [Checking these notes yourself](NOTES.md#checking-these-notes-yourself).
 
 ## Repository layout
 
 ```
 firmware/
-  original/                   official JBL files, unmodified
-    JBL_BAR_3_1_USB_V49.zip     as downloaded from JBL
-    JBLBAR3_1.HUI               extracted from the ZIP
-    JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf
-  patched/                    named JBLBAR3_1.HUI, the way the soundbar expects, one folder per build
-    fix-A/JBLBAR3_1.HUI         fix A (10 ticks)
-    fix-A+C/JBLBAR3_1.HUI       fix A (20 ticks) + fix C, recommended
+  bar-3.1/
+    original/                         official JBL Bar 3.1 V49 files, unmodified
+      JBL_BAR_3_1_USB_V49.zip
+      JBLBAR3_1.HUI
+      JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf
+    patched/                          named JBLBAR3_1.HUI, one folder per build
+      fix-A/JBLBAR3_1.HUI               fix A (10 ticks)
+      fix-A+C/JBLBAR3_1.HUI             fix A (20 ticks) + fix C (tested on Bar 3.1)
+      fix-A20+B+C+D/JBLBAR3_1.HUI       fix A (20 ticks) + B (10 min) + C + D
+      fix-A30+B+C+D/JBLBAR3_1.HUI       fix A (30 ticks) + B (10 min) + C + D
+  bar-2.1/
+    original/                         official JBL Bar 2.1 V48 files, unmodified
+      JBL_BAR_2_1_USB_V48_1.zip
+      JBLBAR2_1.HUI
+      JBL Bar 2.1 Upgrade instructions ENGLISH V48.pdf
+    patched/                          named JBLBAR2_1.HUI, one folder per build
+      fix-B10s+D/JBLBAR2_1.HUI          fix B (10 s) + D (tested on Bar 2.1 in #1)
+      fix-A30+B+D/JBLBAR2_1.HUI         fix A (30 ticks) + B (10 min) + D (tested on Bar 2.1 in #1)
+      fix-A30+B+C+D/JBLBAR2_1.HUI       fix A (30 ticks) + B (10 min) + C + D
 tools/
-  hui.py                      check / unpack / repack the .HUI container
-  patch.py                    builds the patched firmware from the original (fix A, optionally fixes B and C)
-  selftest.py                 checks patch.py and hui.py against known outputs and bad input
-  mips.py                     research helpers: find strings, disassemble, list modules
-NOTES.md                      research notes with addresses, evidence and sources
-SHA256SUMS                    hashes of all firmware files
-pyproject.toml, uv.lock       Python project for uv (dev only: capstone for mips.py, ruff for linting)
+  hui.py                              check / unpack / repack .HUI containers
+  patch.py                            builds patched firmware for Bar 3.1 V49 or Bar 2.1 V48 (auto-detected)
+  selftest.py                         checks patch.py, hui.py, and every file in SHA256SUMS
+  mips.py                             research helpers for Bar 3.1 (--model bar31) and Bar 2.1 (--model bar21)
+NOTES.md                              research notes with addresses, evidence and sources
+LICENSE                               MIT License (covers tools/ and docs; not third-party firmware/)
+SHA256SUMS                            hashes of all firmware files
+pyproject.toml, uv.lock               Python project for uv (dev only: capstone for mips.py, ruff for linting)
+.github/workflows/ci.yml              CI workflow (ruff, selftest, SHA256SUMS check)
 ```
 
 | File | SHA-256 |
 |---|---|
-| `firmware/original/JBL_BAR_3_1_USB_V49.zip` | `a0b9898421ecdb408af6f5eaf1ff663c32edd45fa6f99d09603626583f3e96dd` |
-| `firmware/original/JBLBAR3_1.HUI` | `d5d014f18cfb17a4e4f65179cd14d024c7462f7a7c6fd78f65aaf704287bcaa6` |
-| `firmware/original/JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf` | `23e887b609af4cb7f3b23c8b0aa565ad5e2d0bd5b267ccc0ac436feab19ab5c8` |
-| `firmware/patched/fix-A/JBLBAR3_1.HUI` | `9238994226eb5a4d9bdd22d066f8ea17885997f3700eefd0899ac661ca06f395` |
-| `firmware/patched/fix-A+C/JBLBAR3_1.HUI` | `b1cd6ca6b6b5e45038644bd93e9dc391db372340941f3ac0bdcc3a8799ffc808` |
+| `firmware/bar-3.1/original/JBL_BAR_3_1_USB_V49.zip` | `a0b9898421ecdb408af6f5eaf1ff663c32edd45fa6f99d09603626583f3e96dd` |
+| `firmware/bar-3.1/original/JBLBAR3_1.HUI` | `d5d014f18cfb17a4e4f65179cd14d024c7462f7a7c6fd78f65aaf704287bcaa6` |
+| `firmware/bar-3.1/original/JBL Bar 3.1 Upgrade instructions ENGLISH V49.pdf` | `23e887b609af4cb7f3b23c8b0aa565ad5e2d0bd5b267ccc0ac436feab19ab5c8` |
+| `firmware/bar-3.1/patched/fix-A/JBLBAR3_1.HUI` | `9238994226eb5a4d9bdd22d066f8ea17885997f3700eefd0899ac661ca06f395` |
+| `firmware/bar-3.1/patched/fix-A+C/JBLBAR3_1.HUI` | `b1cd6ca6b6b5e45038644bd93e9dc391db372340941f3ac0bdcc3a8799ffc808` |
+| `firmware/bar-3.1/patched/fix-A20+B+C+D/JBLBAR3_1.HUI` | `32a7c939ffa8b927749ff4c5541f680a8eb95e49ad3524aec1ec29c5789b58d0` |
+| `firmware/bar-3.1/patched/fix-A30+B+C+D/JBLBAR3_1.HUI` | `8ae8ea4c0cca7521340937e45d98f97f6f95778433a03f07be38f8dd1b57337f` |
+| `firmware/bar-2.1/original/JBL_BAR_2_1_USB_V48_1.zip` | `336a21c569ece0e8b578c40817449f95fd0d78095186085c8d79c1c200e2221e` |
+| `firmware/bar-2.1/original/JBLBAR2_1.HUI` | `82b38af541e2210bb64589cb6b05a15c266fc887650825fbe602e2119ca2f670` |
+| `firmware/bar-2.1/original/JBL Bar 2.1 Upgrade instructions ENGLISH V48.pdf` | `c293de02d71f66650ea8882bce6a84950a2bda7ce35a396067a76939eb01be22` |
+| `firmware/bar-2.1/patched/fix-B10s+D/JBLBAR2_1.HUI` | `57d1193962e05415c36f18ccc08f050788f901d481149da3ff0f9572df41a8ea` |
+| `firmware/bar-2.1/patched/fix-A30+B+D/JBLBAR2_1.HUI` | `27aae5b994cac45d2d56db69d7616e01619343fa385691e2802ff25ea52f2e63` |
+| `firmware/bar-2.1/patched/fix-A30+B+C+D/JBLBAR2_1.HUI` | `336d38ff7644e71e96108af1296b4dac6ff4c747b32786fca738a2e13525d46b` |
 
 Check them with `sha256sum -c SHA256SUMS` or, in PowerShell, `Get-FileHash <file>`. **Do not flash a file whose hash does
 not match.**
 
 ## Installing
 
-These are JBL's steps from the [V49 instructions](firmware/original/JBL%20Bar%203.1%20Upgrade%20instructions%20ENGLISH%20V49.pdf),
-with the patched file:
+Both models follow the same procedure from JBL's official instructions
+([Bar 3.1 V49 PDF](firmware/bar-3.1/original/JBL%20Bar%203.1%20Upgrade%20instructions%20ENGLISH%20V49.pdf),
+[Bar 2.1 V48 PDF](firmware/bar-2.1/original/JBL%20Bar%202.1%20Upgrade%20instructions%20ENGLISH%20V48.pdf)):
 
-1. Copy **only** the file you picked (`firmware/patched/fix-A+C/JBLBAR3_1.HUI`, `fix-A/JBLBAR3_1.HUI` or your own build)
-   into the root folder of a USB stick (FAT32 is the safe choice). The name must be exactly `JBLBAR3_1.HUI`: the updater
-   looks for nothing else.
+1. Copy **only** the file you picked for your model into the root folder of a USB stick (FAT32 is the safe choice).
+   The filename must be exact: `JBLBAR3_1.HUI` for Bar 3.1, or `JBLBAR2_1.HUI` for Bar 2.1.
 2. Turn the soundbar **off**.
 3. Connect an AUX cable from the bar's **AUX** port to the subwoofer's **SW Upgrade** port. The subwoofer is updated over
-   it; this patch leaves its firmware unchanged.
+   it; these patches leave its firmware unchanged.
 4. Plug in the stick and turn the bar **on**.
-5. Hold **VOLUME DOWN + POWER** on the bar for 5 to 6 seconds.
-6. The display shows `UPDATE MODE`, then `WAIT` for 5 to 6 minutes. **Do not touch anything.**
-7. `DONE` appears and the bar restarts (`ON`). Remove the cable and the stick.
+5. Hold **VOLUME DOWN + POWER** on the bar's top panel for 4 to 6 seconds.
+6. The display shows `UPDATE MODE`, then `WAIT` for 4 to 6 minutes. **Do not touch anything or cut power.**
+7. `DONE` appears briefly and the bar restarts (`ON`). Remove the cable and the stick.
 
-On `FAIL` or `ERROR`, check the stick (file name, nothing else on it) and the cable, then try again. Owners of the
-similar Bar 5.1 report that some USB sticks don't work ([unixgr](https://www.unixgr.com/jbl-5-1-soundbar-firmware-upgrade/)).
+On `FAIL` or `ERROR`, check the stick (exact filename, nothing else in root) and the AUX cable, then try again. Owners of
+the similar Bar 5.1 report that some USB sticks don't work ([unixgr](https://www.unixgr.com/jbl-5-1-soundbar-firmware-upgrade/)).
 
 ## Going back to the official firmware
 
-Repeat the steps with `firmware/original/JBLBAR3_1.HUI`. The updater has no version check and writes every part of the
+Repeat the steps with `firmware/bar-3.1/original/JBLBAR3_1.HUI` (for Bar 3.1) or
+`firmware/bar-2.1/original/JBLBAR2_1.HUI` (for Bar 2.1). The updater has no version check and writes every part of the
 file, the DSP flash included. Flashing fix A over a failed fix B test restored the sound, so the original should restore
 everything too; that exact step has not been tested.
 
 > [!CAUTION]
 > **If the soundbar does not start after an update,** there is no official recovery. Two known routes, both untested on
-> the Bar 3.1 and both requiring an open case:
+> the Bar 3.1 / Bar 2.1 and both requiring an open case:
 > - the Sunplus UART boot mode ([hd-audio-rush-sphe8202r](https://github.com/ArthurKoba/hd-audio-rush-sphe8202r));
 > - reprogramming the SPI flash chip with a programmer (e.g. a CH341).
 >
@@ -333,18 +388,25 @@ everything too; that exact step has not been tested.
 
 ## Building it yourself
 
-With [uv](https://docs.astral.sh/uv/), which installs Python and the dependencies by itself:
+With [uv](https://docs.astral.sh/uv/), which installs Python and the dependencies by itself (`patch.py` auto-detects
+Bar 3.1 V49 vs. Bar 2.1 V48 from the input SHA-256):
 
 ```sh
 git clone https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch
 cd jbl-bar-3-1-firmware-mute-patch
-uv run tools/patch.py firmware/original/JBLBAR3_1.HUI build/fix-A+C/JBLBAR3_1.HUI 20 --ignore-silence  # = fix-A+C
-uv run tools/patch.py firmware/original/JBLBAR3_1.HUI build/fix-A/JBLBAR3_1.HUI                        # = fix-A
-uv run tools/hui.py check build/fix-A+C/JBLBAR3_1.HUI                                                  # must print OK
-uv run tools/hui.py check build/fix-A/JBLBAR3_1.HUI                                                    # must print OK
-sha256sum build/fix-*/JBLBAR3_1.HUI                                                                    # = SHA256SUMS
-uv run tools/selftest.py                                                                               # all builds
-uv run ruff check                                                                                      # lint
+
+# Bar 3.1 V49 examples
+uv run tools/patch.py firmware/bar-3.1/original/JBLBAR3_1.HUI build/bar31-A+C/JBLBAR3_1.HUI 20 --ignore-silence
+uv run tools/patch.py firmware/bar-3.1/original/JBLBAR3_1.HUI build/bar31-full/JBLBAR3_1.HUI 20 --silence 57600000 --ignore-silence --skip-silence-mute
+
+# Bar 2.1 V48 examples
+uv run tools/patch.py firmware/bar-2.1/original/JBLBAR2_1.HUI build/bar21-B+D/JBLBAR2_1.HUI 60 --silence 960000 --skip-silence-mute
+uv run tools/patch.py firmware/bar-2.1/original/JBLBAR2_1.HUI build/bar21-A+B+D/JBLBAR2_1.HUI 30 --silence 57600000 --skip-silence-mute
+
+# Verify builds, all SHA256SUMS, and lint
+uv run tools/hui.py check build/bar31-full/JBLBAR3_1.HUI
+uv run tools/selftest.py
+uv run ruff check
 ```
 
 How to check a file before you flash it:
@@ -358,95 +420,74 @@ How to check a file before you flash it:
 Builds go to `build/`, which git ignores; lint settings are in `pyproject.toml`. With Python 3.11 or newer, the same
 works with `python` instead of `uv run`: `patch.py`, `hui.py` and `selftest.py` need only the standard library.
 
-- **Reproducible:** the build gives the same bytes every time. With the defaults (fix A, 10 ticks), the result is
-  identical to `firmware/patched/fix-A/JBLBAR3_1.HUI`; with `20 --ignore-silence`, to
-  `firmware/patched/fix-A+C/JBLBAR3_1.HUI`. So you can check the published files without trusting them.
-- **Stock build:** with 60 ticks and no other option (or `--silence 0xbb80`, the stock value), the result is
-  identical to the original.
-- **Refusals:** `patch.py` runs only on the original V49 file (it checks the SHA-256), so not on an already patched
-  file. It refuses tick values outside 1 to 63 and `--silence 0`, stops if a checksum does not come out right, and warns
-  if the output is not named `JBLBAR3_1.HUI`.
-- **Self-test:** `selftest.py` rebuilds the five builds in [Choosing the fixes](#choosing-the-fixes) and the stock
-  build against known hashes, and feeds the tools bad input. It takes a few seconds.
+- **Reproducible:** the build gives the exact same bytes every time, matching the corresponding published file in
+  `firmware/bar-3.1/patched/` or `firmware/bar-2.1/patched/`. So you can verify every prebuilt file without trusting it.
+- **Stock build:** with `60` ticks and no other option (or `--silence 0xbb80`, the stock value), the output is
+  byte-identical to the original for both models.
+- **Refusals:** `patch.py` runs only on the original Bar 3.1 V49 or Bar 2.1 V48 file (checked by SHA-256; optionally
+  enforced with `--model bar31` / `--model bar21`). It refuses overwriting the original file in place, tick values
+  outside 1 to 63, and `--silence 0`, stops if any stock word or checksum does not match, and warns if the output
+  filename does not match what the updater expects.
+- **Self-test:** `selftest.py` rebuilds the published and test variants for both models, verifies every entry in
+  [SHA256SUMS](SHA256SUMS), checks unit helpers, and feeds the tools bad input.
 
 ### Choosing the fixes
 
 > [!WARNING]
-> **Fixes B and C are experimental, and so is the recommended A+C build.** Fix B's first and only hardware test, with
-> threshold 0, ended with no audio until fix A was flashed again; large thresholds have never run on a soundbar. Fix C
-> has been tested on one unit, together with fix A. Only try them if you are ready to re-flash.
+> **All builds are unofficial and experimental.** See [Quick start](#quick-start) and
+> [Experience so far](#experience-so-far) for which combinations have been hardware-tested on which model. Only flash
+> experimental builds if you are ready to re-flash.
 
-Pick by how much risk you accept. The arguments go after the output file. The tick value controls fix A (60 is stock, so
-it turns fix A off), `--silence` fix B, and `--ignore-silence` fix C:
+Arguments go after the output file. The tick value controls fix A (`60` is stock), `--silence` fix B,
+`--ignore-silence` fix C, and `--skip-silence-mute` fix D:
 
-| Build | Arguments | Risk |
-|---|---|---|
-| Fix A only | none | tested on one unit; same as `firmware/patched/fix-A/` |
-| Fix B only | `60 --silence 0x7fffffff` | **untested**; touches only the DSP configuration |
-| Fix C only | `60 --ignore-silence` | **untested** alone; touches the main program |
-| Fix A + B | `10 --silence 0x7fffffff` | **untested** |
-| Fix A + C (recommended) | `20 --ignore-silence` | tested on one unit: sound back almost at once, mild pops; side effects not checked yet; same as `firmware/patched/fix-A+C/` |
+| Build | Arguments | Prebuilt | Notes |
+|---|---|---|---|
+| Fix A only | *(none)* | Bar 3.1 `fix-A/` | tested on 1 Bar 3.1; 0.1 s codec mute |
+| Fix A (20) + C | `20 --ignore-silence` | Bar 3.1 `fix-A+C/` | tested on 1 Bar 3.1; fast resume, mild pops |
+| Fix B (10 s) + D | `60 --silence 960000 --skip-silence-mute` | Bar 2.1 `fix-B10s+D/` | tested on 1 Bar 2.1; keeps stock 0.6 s unlock mute |
+| Fix A (30) + B (10 min) + D | `30 --silence 57600000 --skip-silence-mute` | Bar 2.1 `fix-A30+B+D/` | tested on 1 Bar 2.1; pop-free, PCM ↔ Dolby OK |
+| Fix A (20) + B (10 min) + C + D | `20 --silence 57600000 --ignore-silence --skip-silence-mute` | Bar 3.1 `fix-A20+B+C+D/` | full fix; 0.2 s unlock mute (best for Chromecast + PCM TV) |
+| Fix A (30) + B (10 min) + C + D | `30 --silence 57600000 --ignore-silence --skip-silence-mute` | Bar 3.1 &amp; Bar 2.1 `fix-A30+B+C+D/` | full fix; 0.3 s unlock/format mute (best for Dolby/DTS bitstream) |
 
-B and C go after the same report, so start with one of them. Both can be combined
-(`10 --silence 0x7fffffff --ignore-silence`), but a test would then not tell you which one helped.
+Instead of CLI arguments, you can edit `TICKS`, `SILENCE`, `IGNORE_SILENCE` and `SKIP_SILENCE_MUTE` at the top of
+[`tools/patch.py`](tools/patch.py). `--silence` takes `1` to `0x7fffffff`; `0` is refused. `57600000` (10 min at 48 kHz
+L+R) matches the bar's ~10-minute auto-standby window; `960000` (10 s) is a more cautious first test.
 
-Instead of the arguments, you can set `TICKS`, `SILENCE` and `IGNORE_SILENCE` at the top of
-[`tools/patch.py`](tools/patch.py). `--silence` takes 1 to `0x7fffffff`; 0 is refused. A smaller value, such as
-`--silence 480000` (5 to 10 s of silence), is a more cautious first test.
+Test checklist right after flashing (keep a USB stick with a known-good build or original firmware at hand):
 
-If you try fix B or C, test it right after flashing, and keep a stick with fix A or the original file at hand:
-
-- pause/resume, shortly and for longer than 3 s;
-- after a pause: are volume, EQ and sound mode still as before?
+- short pauses (< 3 s), long pauses (> 3 s), and TV/source menu clicks;
+- volume, EQ and sound mode preserved after pauses;
 - switching between PCM and Dolby/DTS (apps, trailers);
 - each input you use: HDMI, ARC, optical, Bluetooth;
-- pull the cable or turn the source off while playing: the bar should go quiet, not hum or hiss;
-- leave the source off: the bar should still go to standby after about 10 minutes;
-- listen for hiss during long silences.
-
-If anything is wrong (no sound, sound only on some streams, constant dropouts), flash fix A or the original file.
+- unplugging the cable or turning off the source while playing: bar goes quiet cleanly;
+- leaving the source off: bar enters auto standby after ~10 minutes;
+- listen for faint hiss during long silences.
 
 ### Choosing the mute length
 
-The codec mute (fix A) is counted in **ticks of 10 ms**. Any value from 1 to 63 builds; above 63 the debug text cannot
-keep the checksums.
+The codec mute (fix A) is counted in **ticks of 10 ms**. Any value from `1` to `63` builds on both models.
 
-| Ticks | Mute | |
+| Ticks | Mute | Notes |
 |---|---|---|
-| 60 | 0.6 s | stock (output identical to the original file) |
-| 30 | 0.3 s | |
-| **20** | **0.2 s** | **with fix C: the prebuilt `fix-A+C`**, tested on one unit; 20 is also what stock uses for a second mute on the same path |
-| **10** | **0.1 s** | **the prebuilt `fix-A`**, tested on one unit; with fix C also tested, but with slight pops |
-| 5 | 0.05 s | about 1.5 Dolby frames (32 ms each): expect more clicks on format changes |
-| 1 | up to 0.01 s | minimum (see below for 0) |
+| `60` | 0.6 s | stock (identical to original when no other fix is enabled) |
+| **`30`** | **0.3 s** | **pop-free on Bar 2.1** (~9 Dolby AC-3 frames); recommended for Dolby/DTS bitstream setups |
+| **`20`** | **0.2 s** | **tested on Bar 3.1 (`fix-A+C`)**; stock-like mild pops, faster wake-up after Chromecast 3 s standby |
+| **`10`** | **0.1 s** | **tested on Bar 3.1 (`fix-A`)**; slight pops remain |
+| `5` | 0.05 s | ~1.5 Dolby frames (32 ms each): expect more clicks on format changes |
+| `1` | up to 0.01 s | minimum (`0` is refused) |
 
-Shorter means sound returns sooner, with more audible clicks, especially when switching between PCM, Dolby and DTS.
-Longer means fewer clicks, but more of each sound's start is cut off.
-
-**With fix C, use a longer mute.** Fix C takes care of the pause itself, so fix A's mute then matters mainly for the
-clicks. On the test unit, A + C at 10 ticks brought sound back at once but with slight pops; at 20 ticks (the prebuilt
-`fix-A+C`) the pops were much milder and sound still came back almost at once. That is a recommendation, not a rule:
-your source, TV and ears may prefer another value. Build and try a few yourself, for example `15 --ignore-silence` or
-`30 --ignore-silence`, and keep the one you like best.
+**With Fix D enabled, Fix A only runs on genuine codec `UNLOCK` and format changes** — plain digital silence is already
+skipped completely. That means `20` or `30` ticks adds zero delay to short pauses or menu beeps while keeping format
+switches and wake-from-standby clean.
 
 > [!NOTE]
-> **Why not 0?** In the firmware, a mute of 0 ticks means "stay muted until something explicitly unmutes", so the bar
-> would most likely go silent after the first dropout. `patch.py` refuses it.
->
-> **Why not just 1?** It builds, but it removes only this one delay. The codec still has to lock again, other mutes on the
-> same path stay (20 ticks), and after silence the DSP set-up adds 0.55 s or more (see
-> [The three fixes](#the-three-fixes)). Expect little gain over 10 and more clicks.
-
-To use another value, pass it after the output file
-(`uv run tools/patch.py firmware/original/JBLBAR3_1.HUI build/test/JBLBAR3_1.HUI 30 --ignore-silence`); some values take
-a few seconds. Check the result with `hui.py check`, flash it as in [Installing](#installing), and test pause/resume,
-the start of a video, PCM ↔ Dolby/DTS switches and menu sounds. Only 10 (with and without fix C) and 20 (with fix C)
-have run on a soundbar; any other value gives a file with a different hash that **nobody has tested**, although its
-checksums are kept the same way.
+> **Why not `0`?** In the firmware, `mute(0, ...)` means "stay muted until explicitly unmuted", so the bar would stay
+> silent after the first dropout. `patch.py` refuses `0`.
 
 > [!WARNING]
 > Change only these settings. `hui.py check` covers only the container checksums. `patch.py` also checks the image
-> checksums, but neither can tell whether other changes are sound. A file that passes every check can still fail to boot.
+> checksums, but neither can verify arbitrary code changes. A file that passes every check can still fail to boot.
 
 ### Tools
 
@@ -455,11 +496,11 @@ checksums are kept the same way.
 | `tools/hui.py check <file.HUI>` | verifies the container checksums |
 | `tools/hui.py unpack <file.HUI> <dir>` | writes each part to `<dir>/part<i>_type<t>.bin` |
 | `tools/hui.py repack <file.HUI> <dir> <new.HUI>` | puts edited parts back and recomputes the container checksums |
-| `tools/patch.py <original.HUI> <out.HUI> [ticks] [--silence N] [--ignore-silence]` | builds the patched firmware |
-| `tools/selftest.py` | checks `patch.py` and `hui.py` |
-| `tools/mips.py find <text>` | finds a string in the main program and the functions that use it |
-| `tools/mips.py dis <address> [count]` | disassembles the main program or one of its two code modules |
-| `tools/mips.py modules` | lists the compressed modules whose CRC32 matches |
+| `tools/patch.py <orig.HUI> <out.HUI> [ticks] [--model bar31\|bar21] [--silence N] [--ignore-silence] [--skip-silence-mute]` | builds a patched firmware for Bar 3.1 V49 or Bar 2.1 V48 |
+| `tools/selftest.py` | checks `patch.py`, `hui.py`, and every entry in `SHA256SUMS` |
+| `tools/mips.py [--model bar31\|bar21] find <text>` | finds a string in part 0 and the functions that reference it |
+| `tools/mips.py [--model bar31\|bar21] dis <address> [count]` | disassembles part 0 or one of its two code modules |
+| `tools/mips.py [--model bar31\|bar21] modules` | lists the compressed DEFLATE modules whose CRC32 matches |
 
 `mips.py` needs capstone. `uv run` installs it; without uv, run `pip install capstone==5.0.9`.
 
@@ -482,46 +523,45 @@ Before (or instead of) flashing anything:
 ## Firmware of other JBL models
 
 > [!CAUTION]
-> Never flash firmware of another model on the Bar 3.1, and do not try to carry fixes over from it.
+> Never flash firmware of one model on another (not even between Bar 3.1 and Bar 2.1).
 
+- **Bar 3.1 (V49) and Bar 2.1 (V48, 2018 original):** both are supported by this repository in separate folders
+  (`firmware/bar-3.1/` and `firmware/bar-2.1/`). They share the same Sunplus SPHE8202 + CS42528 + Cirrus DSP platform
+  (Bar 2.1 omits the SiI9777 HDMI switch part), with shifted part 0 addresses.
+- **Bar 2.1 Deep Bass (Mk2):** different hardware and firmware. Do **not** use the Bar 2.1 V48 files on it.
 - **Bar 9.1:** its update 22.01.31.80 lists "Sometimes there was a 0.5sec audio drop during ARC streaming with PCM format,
   now improved!" ([release notes](https://support.jbl.com/howto/bar-9-1-software-update-release-notes-us/000016600.html)).
-  The Bar 9.1 is a completely different platform (MediaTek, Linux), so nothing of that update can be used here.
-- **Bar 2.1:** same container format, processor family and DSP configuration, but different hardware. Its V48 firmware
-  was used only for comparison.
+  The Bar 9.1 runs Linux on a MediaTek 8531, so nothing carries over.
 - **Bar 5.1, Bar Studio and others:** different hardware and firmware.
 
 ## How it works
 
-A summary. The addresses, evidence and the commands to check them are in [NOTES.md](NOTES.md).
+A summary. The addresses, evidence and commands to verify them for both models are in [NOTES.md](NOTES.md).
 
-- **`.HUI` container.** Six parts, each with a 32-bit checksum, plus one checksum for the whole file. Part 0 is the main
-  program for the **Sunplus SPHE8202** (MIPS), including the updater. Part 2 is an image of the DSP's own flash chip. The
-  others hold the Bluetooth and HDMI firmware and two small programs, probably for the subwoofer link.
-- **Part 0** is XOR-scrambled, with the same "mode 3" as Sunplus' own STK tool. It starts with readable code and data,
-  followed by compressed (raw DEFLATE) modules. Its header fields, in V49:
+- **`.HUI` container.** Six parts on Bar 3.1 (five on Bar 2.1, which has no SiI9777 HDMI switch part), each with a
+  32-bit checksum, plus one checksum for the whole file. Part 0 is the main program for the **Sunplus SPHE8202** (MIPS),
+  including the updater. Part 2 is an image of the Cirrus DSP's own SPI flash chip.
+- **Part 0** is XOR-scrambled with Sunplus STK "mode 3" (`0xa5 ^ (i & 0x54)`). It starts with readable code and data,
+  followed by raw-DEFLATE modules (including the resident RTOS at `0x8001cc00` and app/updater at `0x80093000`). Header
+  fields in Bar 3.1 V49:
 
-  | Field | Value | Meaning |
-  |---|---|---|
-  | +0x04 | `0xe42d` | build date as a Modified Julian Date (days since 17 Nov 1858): 58413 = **22 Oct 2018** |
-  | +0x08 | `0a 1e 12` | build time **18:30:10** (seconds, minutes, hours) |
-  | +0x0c | `0x10fb80` | length of the image after the 0x80-byte header |
-  | +0x10 | `0xbd159039` | outer checksum: sum of the 16-bit words of the **scrambled** image, from +0x80 to the end |
-  | +0xa0, +0xc0 | `0x5a815fca` | inner checksum (stored twice): the same sum over the **unscrambled** image, from +0xd0 to +0x80 + length |
+  | Field | Bar 3.1 V49 | Bar 2.1 V48 | Meaning |
+  |---|---|---|---|
+  | +0x04 | `0xe42d` (22 Oct 2018) | `0xe3e9` (15 Aug 2018) | build date (Modified Julian Date) |
+  | +0x0c | `0x10fb80` | `0x119f80` | length of image after 0x80-byte header |
+  | +0x10 | `0xbd159039` | `0xf29d705f` | outer checksum: 16-bit LE word sum of **scrambled** bytes from +0x80 |
+  | +0xa0, +0xc0 | `0x5a815fca` | `0x6a752ba5` | inner checksum (stored twice): 16-bit LE word sum of **unscrambled** bytes from +0xd0 to +0x80 + length (odd trailing byte ignored) |
 
-  The Bar 2.1 V48 firmware has the same fields. Its date field, `0xe3e9`, is 15 Aug 2018: the timestamp of the .HUI in
-  its ZIP.
-- **The tick.**
-  - A hardware timer interrupts every 2 ms.
-  - The RTOS soft-timer service runs on every interrupt and calls the mute countdown every 5th time.
-  - So one tick is 10 ms. The timer registers are decoded with Sunplus' public SDK.
-- **Fix A** changes three `addiu a0, zero, 60` instructions to `addiu a0, zero, 10`. It then picks new characters for the
-  debug text so that both image checksums stay exactly the same, which keeps the header byte-identical. Finally, it
-  recomputes the container checksums.
-- **Fix B** rewrites the value after each of the 8 `81000008` commands (DSP OS module, index 8) in part 2 and recomputes
-  the container checksums.
-- **Fix C** changes the target of one `bne` in the DSP message handler from `NO DATA IN` to the handler's return, then
-  keeps the image checksums the same way as fix A and recomputes the container checksums.
+- **The tick.** Hardware timer0 interrupts every 2 ms; the RTOS soft-timer calls the mute countdown every 5th tick →
+  **10 ms per tick**.
+- **Fix A** rewrites `addiu a0, zero, 60` at the codec-monitor mute sites to the requested tick count.
+- **Fix B** rewrites the value after each of the 8 `81000008` commands (DSP OS module, index 8) in part 2.
+- **Fix C** retargets one `bne` in the DSP autodetect handler from `NO DATA IN` to the handler's epilogue return.
+- **Fix D** changes one `beqz` in the codec monitor to an unconditional branch `b`, skipping both the digital-silence
+  `mute(60, 8)` and its 20-tick return mute `mute(20, 13)`.
+- **Checksums:** for all part 0 edits (A, C, D), `patch.py` picks printable replacement characters in a single-reference
+  debug log string so both outer and inner Sunplus checksums stay identical (keeping part 0's header untouched), then
+  `hui.repack` recomputes the `.HUI` container checksums.
 
 ## Sources
 
@@ -529,8 +569,8 @@ Firmware:
 
 - JBL Bar 3.1 support page: <https://support.jbl.com/de/de/speakers/speakers-soundbars/JBL+BAR+3.1.html>
 - JBL Bar 3.1 download page: <https://id.jbl.com/en/soundbars/JBL+BAR+3.1.html>
-- V49 firmware (`firmware/original/`): <https://id.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb28afc8e/pdfs/JBL_BAR_3_1_USB_V49.zip>
-- Bar 2.1 V48 firmware (same format, used for comparison): <https://id.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw67f81517/pdfs/JBL_BAR_2_1_USB_V48_1.zip>
+- Bar 3.1 V49 firmware (`firmware/bar-3.1/original/`): <https://id.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dwb28afc8e/pdfs/JBL_BAR_3_1_USB_V49.zip>
+- Bar 2.1 V48 firmware (`firmware/bar-2.1/original/`): <https://id.jbl.com/on/demandware.static/-/Sites-masterCatalog_Harman/default/dw67f81517/pdfs/JBL_BAR_2_1_USB_V48_1.zip>
 
 Sunplus:
 
@@ -539,14 +579,16 @@ Sunplus:
 
 Chips and service manuals:
 
-- JBL Bar 2.1 service manual (sister model, update procedure): <https://www.manualslib.com/manual/2996357/Harman-Jbl-Bar-2-1.html>
+- JBL Bar 2.1 service manual (update procedure): <https://www.manualslib.com/manual/2996357/Harman-Jbl-Bar-2-1.html>
 - JBL Bar 5.1 service manual (CS42528, SiI9777): <https://www.manualslib.com/manual/2554069/Harman-Jbl-Bar-5-1.html?page=11>
 - Cirrus Logic CS42528 datasheet: <https://statics.cirrus.com/pubs/proDatasheet/CS42528_F2.pdf>
 - Cirrus Logic CS4953x4/CS4970x4 System Designer's Guide (silence threshold: §7.6.2): <https://statics.cirrus.com/pubs/manual/CS4953x4_4970x4_System_Designers_Guide_UM6.pdf>
 - Cirrus Logic AN123, Stereo PCM application for the CS492X (what the silence threshold does): <https://pdf.datasheet.live/de5f16cf/cirrus.com/AN123.html>
+- US Patent 6,205,223 (*Input data format autodetection systems and methods*, Cirrus Logic, 2001)
 
-User reports:
+User reports and community research:
 
+- Issue #1 by [@mikeyd12377](https://github.com/mikeyd12377) (Bar 2.1 V48 port, Fix D discovery, Fix B + D hardware tests): <https://github.com/wridgeu/jbl-bar-3-1-firmware-mute-patch/issues/1>
 - r/appletv, "Audio cuts out after short period of silence", with JBL's 0.6 s statement: <https://www.reddit.com/r/appletv/comments/9cwz0b/audio_cuts_out_after_short_period_of_silence/>
 - HiFiVision review (lock-on delay): <https://www.hifivision.com/threads/jbl-bar-3-1-soundbar-review.74970/>
 - BT Community, "sound cuts out when there is a period of silence": <https://community.bt.com/t5/Home-setup-Wi-Fi-network/JBL-SOUNDBAR-SOUND-CUTS-OUT-WHEN-THERE-IS-A-PERIOD-OF-SILENCE/td-p/1996115/page/3>
@@ -555,11 +597,14 @@ User reports:
 
 ## Legal
 
-- **Original firmware:** the files in `firmware/original/` are © Harman International Industries and redistributed
-  unmodified. They are publicly available from JBL at the URLs above.
-- **Patched firmware:** the files in `firmware/patched/` are modified versions of the original.
+- **Original firmware:** the files in `firmware/bar-3.1/original/` and `firmware/bar-2.1/original/` are © Harman
+  International Industries and redistributed unmodified. They are publicly available from JBL at the URLs above.
+- **Patched firmware:** the files in `firmware/bar-3.1/patched/` and `firmware/bar-2.1/patched/` are modified versions
+  of the originals.
 - **Removal:** if you are a rights holder and want a file removed, please open an issue.
-- **Authorship:** the scripts in `tools/` and the documentation are the work of this project's authors.
+- **License:** the scripts in `tools/` and the documentation are original work of this project's authors and are
+  licensed under the [MIT License](LICENSE). The MIT License does **not** cover the third-party firmware files and
+  instructions in `firmware/`, which remain © Harman International Industries.
 - **No warranty:** THIS SOFTWARE AND FIRMWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. IN NO
   EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, INCLUDING DAMAGE TO YOUR DEVICE, ARISING FROM
   ITS USE.
